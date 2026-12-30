@@ -1,10 +1,10 @@
-# Macro Master HUD
+﻿# Macro Master HUD
 
 A portable Windows desktop utility for recording and replaying macros, plus an auto clicker with configurable hotkeys and multi-input targets.
 
 [**Download for Windows (portable ZIP)**](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest/download/MacroMasterHUD-Portable-x64.zip) · [Latest release](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest) · [Source code](https://github.com/LordDraculaX/MacroMasterHUD)
 
-> The download link works after uploading the ZIP to a GitHub Release using the exact asset filename above.
+> The download link points to the portable Windows ZIP attached to the latest GitHub Release.
 
 ## Download and run
 
