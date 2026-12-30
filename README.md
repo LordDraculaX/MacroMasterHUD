@@ -10,7 +10,7 @@ A portable Windows desktop utility for recording and replaying macros, plus an a
 
 ### Windows — download, verify, extract, and run
 
-Download the ZIP and its checksum sidecar from the latest release. Then run this in PowerShell. Replace the repository owner first:
+Download the ZIP and checksum sidecar from the latest release, then run this in PowerShell to verify, extract, and launch the app:
 
 ```powershell
 $repo = 'LordDraculaX/MacroMasterHUD'
