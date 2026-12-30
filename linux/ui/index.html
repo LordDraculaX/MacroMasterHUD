@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Macro Master HUD — Linux</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>MACRO MASTER HUD</h1>
+      <span class="tag">LINUX · RUST + TAURI</span>
+    </div>
+    <button id="themeBtn" class="ghost" type="button">LIGHT</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="section-title">01 · MACRO FILE</div>
+      <div class="row">
+        <button id="browseBtn" type="button">BROWSE…</button>
+        <input id="pathInput" type="text" placeholder="Path to a Windows-recorded .json macro" spellcheck="false" />
+        <button id="loadBtn" class="accent" type="button">VALIDATE FILE</button>
+      </div>
+      <p class="hint">Reads the exact JSON written by <code>MacroMasterHUD.ps1</code> on Windows.</p>
+    </section>
+
+    <section class="card">
+      <div class="section-title">02 · INSPECTOR</div>
+      <div id="infoGrid" class="grid">
+        <div class="metric"><span>NAME</span><strong id="mName">—</strong></div>
+        <div class="metric"><span>DURATION</span><strong id="mDuration">—</strong></div>
+        <div class="metric"><span>EVENTS</span><strong id="mEvents">—</strong></div>
+        <div class="metric"><span>INPUTS</span><strong id="mInputs">—</strong></div>
+      </div>
+      <div id="warnings" class="warnings"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">03 · PLAYBACK</div>
+      <div class="row">
+        <button id="playBtn" class="accent" type="button">▶ PLAY</button>
+        <button id="stopBtn" type="button">■ STOP</button>
+        <span id="status" class="status">IDLE</span>
+      </div>
+      <p class="hint">Playback sends input to the currently focused window on X11. Switch to your target before starting.</p>
+    </section>
+
+    <section class="card">
+      <div class="section-title">04 · JSON VALIDATOR</div>
+      <textarea id="jsonInput" spellcheck="false" placeholder='{"Name":"Demo","Duration":1,"Events":[{"At":0,"Kind":100,"Code":65,"Down":true}]}'></textarea>
+      <div class="row">
+        <button id="validateBtn" type="button">CHECK JSON</button>
+        <span id="jsonResult" class="status">—</span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="backend">DETECTING BACKEND…</span>
+    <span id="version">v0.1.0</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

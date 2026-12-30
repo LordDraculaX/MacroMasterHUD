@@ -1,0 +1,17 @@
+[package]
+name = "macro-engine"
+version = "0.1.0"
+description = "Playback scheduling and native Linux input backends for Macro Master HUD"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+default = ["x11"]
+x11 = ["dep:x11rb"]
+
+[dependencies]
+macro-schema.workspace = true
+thiserror.workspace = true
+x11rb = { workspace = true, optional = true }

@@ -1,0 +1,13 @@
+[package]
+name = "macro-schema"
+version = "0.1.0"
+description = "Platform-neutral Macro Master HUD macro format and validator"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
