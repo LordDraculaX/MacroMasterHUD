@@ -5,6 +5,7 @@
 //! at ~50 Hz (no root permissions or evdev group required), matching the
 //! polling fallback used by the Windows app.
 
+use crate::config;
 use crate::runtime::Runtime;
 use crate::state::{vk_from_label, Mode, Phase};
 use crate::x11::vk_to_keysym;
@@ -25,15 +26,74 @@ pub enum MonitorError {
     Connect(String),
     #[error("X11 request failed: {0}")]
     X11(String),
+    #[error("input capture unavailable: {0}")]
+    Capture(String),
 }
 
-pub struct InputMonitor {
+/// Unified global input monitor: prefers evdev (Wayland + X11), falls back to X11.
+pub enum InputMonitor {
+    #[cfg(feature = "evdev")]
+    Evdev(crate::evdev::EvdevMonitor),
+    #[cfg(feature = "x11")]
+    X11(X11Monitor),
+}
+
+impl InputMonitor {
+    pub fn start(runtime: Runtime) -> Result<Self, MonitorError> {
+        #[cfg(feature = "evdev")]
+        match crate::evdev::EvdevMonitor::start(runtime.clone()) {
+            Ok(monitor) => return Ok(Self::Evdev(monitor)),
+            Err(err) => config::log_diagnostic(&format!("evdev capture unavailable, using X11: {err}")),
+        }
+        #[cfg(feature = "x11")]
+        {
+            return X11Monitor::start(runtime).map(Self::X11);
+        }
+        #[cfg(not(feature = "x11"))]
+        Err(MonitorError::Capture("no capture backend enabled".into()))
+    }
+
+    pub fn refresh(&self) {
+        match self {
+            #[cfg(feature = "evdev")]
+            Self::Evdev(m) => m.refresh(),
+            #[cfg(feature = "x11")]
+            Self::X11(m) => m.refresh(),
+        }
+    }
+
+    pub fn stop(&mut self) {
+        match self {
+            #[cfg(feature = "evdev")]
+            Self::Evdev(m) => m.stop(),
+            #[cfg(feature = "x11")]
+            Self::X11(m) => m.stop(),
+        }
+    }
+
+    pub fn backend_name(&self) -> &'static str {
+        match self {
+            #[cfg(feature = "evdev")]
+            Self::Evdev(_) => "evdev (/dev/input/event*)",
+            #[cfg(feature = "x11")]
+            Self::X11(_) => "X11 grabs + pointer poll",
+        }
+    }
+}
+
+impl Drop for InputMonitor {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+pub struct X11Monitor {
     stop: Arc<AtomicBool>,
     dirty: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
 
-impl InputMonitor {
+impl X11Monitor {
     pub fn start(runtime: Runtime) -> Result<Self, MonitorError> {
         let (conn, screen_num) =
             x11rb::connect(None).map_err(|err| MonitorError::Connect(err.to_string()))?;
@@ -70,7 +130,7 @@ impl InputMonitor {
     }
 }
 
-impl Drop for InputMonitor {
+impl Drop for X11Monitor {
     fn drop(&mut self) {
         self.stop();
     }

@@ -419,7 +419,7 @@ async function main() {
   state.poll = setInterval(refresh, 250);
   try {
     const info = await invoke('app_info');
-    $('backendText').textContent = `${info.backend} · ${info.sessionType} · ${info.configDir}`;
+    $('backendText').textContent = `IN: ${info.captureBackend} · OUT: ${info.backend} · ${info.sessionType} · ${info.configDir}`;
     $('versionText').textContent = `v${info.version}`;
   } catch (e) {
     $('backendText').textContent = 'Backend info unavailable';

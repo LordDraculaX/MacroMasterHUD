@@ -35,15 +35,15 @@ It now matches the Windows feature model (same macro JSON contract, same mode/ti
 ## Linux support / caveats
 
 - **Input injection backend:** prefers **uinput** (`/dev/uinput`) when accessible — works on both Wayland and X11 (keys/buttons/wheel/absolute pointer). If uinput is not accessible it falls back to **X11 XTEST**.
-- **uinput permission (one-time, recommended for Wayland):**
+- **Input capture backend:** prefers **evdev** (`/dev/input/event*`) when readable — works on Wayland and X11 with real kernel events and no X11 grabs. If evdev is not readable it falls back to X11 grabs + pointer polling.
+- **Permissions (one-time, recommended for Wayland):**
   ```bash
   sudo usermod -aG input $USER
   # then log out and log back in
   ```
-  Security note: the `input` group can read input devices; only do this on a trusted personal machine.
-- **X11 / XWayland:** supported for global hotkeys and XTEST injection. Global hotkey grabs/record observation are X11/XWayland-based.
-- **Native Wayland:** input *injection* works via uinput when permitted (recommended). Global hotkey/record observation is currently X11/XWayland-based (next improvement: evdev capture).
-- Recording/visualization currently uses X11 key grabs + pointer polling (no root needed). It is best-effort; evdev-based capture is planned next.
+  Security note: the `input` group can read input devices; only do this on a trusted personal machine. On many systemd/logind desktops `/dev/uinput` is already granted to the active seat user via uaccess, while `/dev/input/event*` still needs the `input` group.
+- **X11 / XWayland:** fully supported, including the no-permission fallback path.
+- **Native Wayland:** evdev capture + uinput injection work once the `input` group permission is active. Without it, injection may still work via uaccess but capture falls back to X11/XWayland.
 
 ## System dependencies (Arch)
 

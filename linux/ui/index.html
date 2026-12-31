@@ -92,7 +92,7 @@
             <label>Playback Key:</label><input id="playbackKey" class="text" value="F8">
             <label>Stop / Abort Key:</label><input id="abortKey" class="text" value="ESC">
           </div>
-          <p class="muted small">Minimize to keep it running: Playback Key starts/stops playback; Stop / Abort Key stops it. Hotkeys are global on X11/XWayland. Input injection uses uinput when available (Wayland+X11) or falls back to X11 XTEST.</p>
+          <p class="muted small">Minimize to keep it running: Playback Key starts/stops playback; Stop / Abort Key stops it. Capture uses evdev when readable (Wayland+X11), else X11 grabs; injection uses uinput when available, else X11 XTEST. See the footer for active backends.</p>
         </div>
       </div>
 

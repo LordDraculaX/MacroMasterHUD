@@ -49,12 +49,34 @@ impl InputSink for AnySink {
 }
 
 pub fn backend_status() -> String {
-    // Report what's likely to work.
     let uinput = std::fs::OpenOptions::new().read(true).write(true).open("/dev/uinput").is_ok();
     let x11 = std::env::var_os("DISPLAY").is_some();
     match (uinput, x11) {
         (true, _) => "uinput (/dev/uinput, Wayland+X11)".into(),
         (false, true) => "X11 XTEST (x11rb) — uinput not accessible".into(),
-        (false, false) => "No backend (need /dev/uinput access or X11 DISPLAY)".into(),
+        (false, false) => "No injection backend (need /dev/uinput access or X11 DISPLAY)".into(),
+    }
+}
+
+/// Human-readable capture permission status for diagnostics/UI.
+pub fn capture_status() -> String {
+    let readable = std::fs::read_dir("/dev/input")
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    name.starts_with("event")
+                        && std::fs::OpenOptions::new().read(true).open(e.path()).is_ok()
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    if readable > 0 {
+        format!("evdev ({readable} readable /dev/input devices)")
+    } else if std::env::var_os("DISPLAY").is_some() {
+        "X11 capture fallback — add user to 'input' group for evdev".into()
+    } else {
+        "No capture backend — add user to 'input' group".into()
     }
 }

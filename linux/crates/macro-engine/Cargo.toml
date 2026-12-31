@@ -8,12 +8,15 @@ authors.workspace = true
 license.workspace = true
 
 [features]
-default = ["x11"]
+default = ["x11", "evdev"]
 x11 = ["dep:x11rb"]
+evdev = ["dep:evdev", "dep:libc"]
 
 [dependencies]
 macro-schema.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+evdev = { workspace = true, optional = true }
+libc = { workspace = true, optional = true }
 x11rb = { workspace = true, optional = true }

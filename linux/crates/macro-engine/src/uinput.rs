@@ -253,6 +253,95 @@ fn mouse_button_code(kind: EventKind) -> Option<u16> {
     })
 }
 
+/// Inverse of `vk_to_keycode`: Linux KEY_* -> Windows VK.
+pub fn keycode_to_vk(code: u16) -> Option<u8> {
+    Some(match code {
+        1 => 0x1B,   // ESC
+        2..=11 => 0x31 + (code - 2) as u8, // KEY_1..KEY_0 -> '1'..'9','0'
+        12 => 0xBD,  // -
+        13 => 0xBB,  // =
+        14 => 0x08,  // BACKSPACE
+        15 => 0x09,  // TAB
+        16 => b'Q', 17 => b'W', 18 => b'E', 19 => b'R', 20 => b'T',
+        21 => b'Y', 22 => b'U', 23 => b'I', 24 => b'O', 25 => b'P',
+        26 => 0xDB,  // [
+        27 => 0xDD,  // ]
+        28 => 0x0D,  // ENTER
+        29 => 0x11,  // LEFTCTRL
+        30 => b'A', 31 => b'S', 32 => b'D', 33 => b'F', 34 => b'G',
+        35 => b'H', 36 => b'J', 37 => b'K', 38 => b'L',
+        39 => 0xBA,  // ;
+        40 => 0xDE,  // '
+        41 => 0xC0,  // `
+        42 => 0x10,  // LEFTSHIFT
+        43 => 0xDC,  // backslash
+        44 => b'Z', 45 => b'X', 46 => b'C', 47 => b'V', 48 => b'B',
+        49 => b'N', 50 => b'M',
+        51 => 0xBC,  // ,
+        52 => 0xBE,  // .
+        53 => 0xBF,  // /
+        54 => 0x10,  // RIGHTSHIFT
+        55 => 0x6A,  // KPASTERISK
+        56 => 0x12,  // LEFTALT
+        57 => 0x20,  // SPACE
+        58 => 0x14,  // CAPSLOCK
+        59..=68 => 0x70 + (code - 59) as u8,  // F1..F10
+        69 => 0x90,  // NUMLOCK
+        70 => 0x91,  // SCROLLLOCK
+        71 => 0x67, 72 => 0x68, 73 => 0x69, // KP7..9
+        74 => 0x6D,  // KPMINUS
+        75 => 0x64, 76 => 0x65, 77 => 0x66, // KP4..6
+        78 => 0x6B,  // KPPLUS
+        79 => 0x61, 80 => 0x62, 81 => 0x63, // KP1..3
+        82 => 0x60,  // KP0
+        83 => 0x6E,  // KPDOT
+        87 => 0x7A,  // F11
+        88 => 0x7B,  // F12
+        97 => 0x11,  // RIGHTCTRL
+        98 => 0x6F,  // KPSLASH
+        99 => 0x2C,  // SYSRQ
+        100 => 0x12, // RIGHTALT
+        102 => 0x24, // HOME
+        103 => 0x26, // UP
+        104 => 0x21, // PAGEUP
+        105 => 0x25, // LEFT
+        106 => 0x27, // RIGHT
+        107 => 0x23, // END
+        108 => 0x28, // DOWN
+        109 => 0x22, // PAGEDOWN
+        110 => 0x2D, // INSERT
+        111 => 0x2E, // DELETE
+        119 => 0x13, // PAUSE
+        125 => 0x5B, // LEFTMETA
+        126 => 0x5B, // RIGHTMETA
+        127 => 0x5D, // COMPOSE / MENU
+        _ => return None,
+    })
+}
+
+/// Map Linux BTN_* codes to Windows event kinds.
+pub fn mouse_button_to_kind(code: u16) -> Option<EventKind> {
+    Some(match code {
+        272 => EventKind::MouseLeft,   // BTN_LEFT
+        273 => EventKind::MouseRight,  // BTN_RIGHT
+        274 => EventKind::MouseMiddle, // BTN_MIDDLE
+        275 => EventKind::MouseSide1,  // BTN_SIDE (M4)
+        276 => EventKind::MouseSide2,  // BTN_EXTRA (M5)
+        _ => return None,
+    })
+}
+
+/// Linux modifiers -> Windows VK for modifier tracking.
+pub fn modifier_vk(code: u16) -> Option<u8> {
+    Some(match code {
+        29 | 97 => 0x11,   // CTRL
+        42 | 54 => 0x10,   // SHIFT
+        56 | 100 => 0x12,  // ALT
+        125 | 126 => 0x5B, // WIN/META
+        _ => return None,
+    })
+}
+
 impl InputSink for UInputSink {
     fn send(&mut self, action: InputAction) -> Result<(), EngineError> {
         match action {

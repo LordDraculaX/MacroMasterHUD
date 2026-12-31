@@ -33,6 +33,14 @@ impl X11Sink<RustConnection> {
     }
 }
 
+/// Best-effort current pointer position from X11 (used to seed evdev relative motion).
+pub fn pointer_position() -> Option<(i32, i32)> {
+    let (conn, screen_num) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen_num)?.root;
+    let reply = conn.query_pointer(root).ok()?.reply().ok()?;
+    Some((reply.root_x as i32, reply.root_y as i32))
+}
+
 impl<C: Connection> X11Sink<C> {
     pub fn from_connection(conn: C, screen_num: usize) -> Result<Self, EngineError> {
         let root = conn

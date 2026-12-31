@@ -3,7 +3,7 @@
 use macro_engine::config;
 use macro_engine::hotkeys::InputMonitor;
 use macro_engine::runtime::Runtime;
-use macro_engine::state::{ClickOrder, LoopMode, Mode, Settings, Snapshot, Target};
+use macro_engine::state::{ClickOrder, LoopMode, Mode, Snapshot, Target};
 use macro_schema::{load_macro, parse_macro_json, validate};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -31,6 +31,14 @@ impl AppState {
             }
         }
     }
+
+    pub fn monitor_backend(&self) -> &'static str {
+        self.monitor
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|m| m.backend_name()))
+            .unwrap_or("none")
+    }
 }
 
 impl Default for AppState {
@@ -45,17 +53,18 @@ pub struct AppInfo {
     pub version: &'static str,
     pub session_type: String,
     pub backend: String,
+    pub capture_backend: String,
     pub config_dir: String,
 }
 
 #[command]
-pub fn app_info() -> AppInfo {
+pub fn app_info(state: State<'_, AppState>) -> AppInfo {
     let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into());
-    let backend = macro_engine::backend::backend_status();
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         session_type,
-        backend,
+        backend: macro_engine::backend::backend_status(),
+        capture_backend: state.monitor_backend().to_owned(),
         config_dir: config::config_dir().to_string_lossy().into_owned(),
     }
 }

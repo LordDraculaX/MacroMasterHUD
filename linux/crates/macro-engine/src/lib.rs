@@ -3,12 +3,14 @@
 //! This crate intentionally contains no GUI code so the UI can change
 //! (Tauri today, something else later) without touching timing or input logic.
 
+pub mod backend;
 pub mod config;
 pub mod runtime;
 pub mod state;
 pub mod uinput;
-pub mod backend;
 
+#[cfg(feature = "evdev")]
+pub mod evdev;
 #[cfg(feature = "x11")]
 pub mod hotkeys;
 #[cfg(feature = "x11")]
