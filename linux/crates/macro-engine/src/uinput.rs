@@ -23,17 +23,20 @@ unsafe extern "C" {
 const UI_SET_EVBIT: IoctlReq = 0x4004_5564; // _IOW('U', 100, int)
 const UI_SET_KEYBIT: IoctlReq = 0x4004_5565;
 const UI_SET_RELBIT: IoctlReq = 0x4004_5566;
+const UI_SET_ABSBIT: IoctlReq = 0x4004_5567;
 const UI_DEV_SETUP: IoctlReq = 0x405c_5503; // _IOW('U', 3, uinput_setup)
+const UI_ABS_SETUP: IoctlReq = 0x401c_5504; // _IOW('U', 4, uinput_abs_setup)
 const UI_DEV_CREATE: IoctlReq = 0x5501; // _IO('U', 1)
 const UI_DEV_DESTROY: IoctlReq = 0x5502;
 
 const EV_SYN: u16 = 0x00;
 const EV_KEY: u16 = 0x01;
 const EV_REL: u16 = 0x02;
+const EV_ABS: u16 = 0x03;
 const SYN_REPORT: u16 = 0;
-const REL_X: u16 = 0;
-const REL_Y: u16 = 1;
 const REL_WHEEL: u16 = 8;
+const ABS_X: u16 = 0;
+const ABS_Y: u16 = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -50,6 +53,24 @@ struct UinputSetup {
     id: InputId,
     name: [u8; UINPUT_MAX_NAME_SIZE],
     ff_effects_max: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct InputAbsinfo {
+    value: i32,
+    minimum: i32,
+    maximum: i32,
+    fuzz: i32,
+    flat: i32,
+    resolution: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct UinputAbsSetup {
+    code: u16,
+    absinfo: InputAbsinfo,
 }
 
 #[repr(C)]
@@ -83,6 +104,9 @@ impl UInputSink {
             if ioctl(fd, UI_SET_EVBIT, EV_REL as IoctlArg) < 0 {
                 return Err(EngineError::Backend("UI_SET_EVBIT(EV_REL) failed".into()));
             }
+            if ioctl(fd, UI_SET_EVBIT, EV_ABS as IoctlArg) < 0 {
+                return Err(EngineError::Backend("UI_SET_EVBIT(EV_ABS) failed".into()));
+            }
             // Enable common keyboard keys and mouse buttons.
             for code in 1u16..=248 {
                 let _ = ioctl(fd, UI_SET_KEYBIT, code as IoctlArg);
@@ -90,8 +114,29 @@ impl UInputSink {
             for code in [272u16, 273, 274, 275, 276, 277] {
                 let _ = ioctl(fd, UI_SET_KEYBIT, code as IoctlArg);
             }
-            for rel in [REL_X, REL_Y, REL_WHEEL] {
+            for rel in [REL_WHEEL] {
                 let _ = ioctl(fd, UI_SET_RELBIT, rel as IoctlArg);
+            }
+            for abs in [ABS_X, ABS_Y] {
+                let _ = ioctl(fd, UI_SET_ABSBIT, abs as IoctlArg);
+            }
+
+            // Configure absolute axes (covers common desktop resolutions; values are clamped).
+            for code in [ABS_X, ABS_Y] {
+                let setup = UinputAbsSetup {
+                    code,
+                    absinfo: InputAbsinfo {
+                        value: 0,
+                        minimum: 0,
+                        maximum: 65535,
+                        fuzz: 0,
+                        flat: 0,
+                        resolution: 0,
+                    },
+                };
+                if ioctl(fd, UI_ABS_SETUP, &setup as *const UinputAbsSetup) < 0 {
+                    return Err(EngineError::Backend(format!("UI_ABS_SETUP({code}) failed")));
+                }
             }
 
             let mut setup = UinputSetup {
@@ -240,9 +285,13 @@ impl InputSink for UInputSink {
                 self.write_event(EV_REL, REL_WHEEL, value)?;
                 self.syn()?;
             }
-            InputAction::Move { x: _, y: _ } => {
-                // Absolute move requires EV_ABS axis setup; current macros mostly use clicks/keys.
-                // Leave as no-op on uinput for now (X11 backend handles absolute move).
+            InputAction::Move { x, y } => {
+                // Absolute move in virtual device coordinates (0..65535).
+                let x = x.clamp(0, 65535);
+                let y = y.clamp(0, 65535);
+                self.write_event(EV_ABS, ABS_X, x)?;
+                self.write_event(EV_ABS, ABS_Y, y)?;
+                self.syn()?;
             }
         }
         Ok(())

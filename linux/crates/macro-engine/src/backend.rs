@@ -6,11 +6,7 @@ use crate::{EngineError, InputAction, InputSink};
 use crate::x11::X11Sink;
 
 pub enum AnySink {
-    UInput {
-        sink: UInputSink,
-        #[cfg(feature = "x11")]
-        x11_move: Option<X11Sink<x11rb::rust_connection::RustConnection>>,
-    },
+    UInput(UInputSink),
     #[cfg(feature = "x11")]
     X11(X11Sink<x11rb::rust_connection::RustConnection>),
 }
@@ -18,15 +14,7 @@ pub enum AnySink {
 impl AnySink {
     pub fn connect() -> Result<Self, EngineError> {
         match UInputSink::connect() {
-            Ok(sink) => {
-                #[cfg(feature = "x11")]
-                let x11_move = X11Sink::connect().ok();
-                return Ok(Self::UInput {
-                    sink,
-                    #[cfg(feature = "x11")]
-                    x11_move,
-                });
-            }
+            Ok(sink) => Ok(Self::UInput(sink)),
             Err(uerr) => {
                 #[cfg(feature = "x11")]
                 {
@@ -43,7 +31,7 @@ impl AnySink {
 
     pub fn name(&self) -> &'static str {
         match self {
-            Self::UInput { .. } => "uinput (/dev/uinput, Wayland+X11)",
+            Self::UInput(_) => "uinput (/dev/uinput, Wayland+X11)",
             #[cfg(feature = "x11")]
             Self::X11(_) => "X11 XTEST (x11rb)",
         }
@@ -53,17 +41,7 @@ impl AnySink {
 impl InputSink for AnySink {
     fn send(&mut self, action: InputAction) -> Result<(), EngineError> {
         match self {
-            Self::UInput { sink, #[cfg(feature = "x11")] x11_move } => {
-                // Absolute pointer moves aren't supported by this minimal uinput backend;
-                // use X11 for Move when available (works for XWayland/X11 targets).
-                #[cfg(feature = "x11")]
-                if matches!(action, InputAction::Move { .. }) {
-                    if let Some(x11) = x11_move.as_mut() {
-                        return x11.send(action);
-                    }
-                }
-                sink.send(action)
-            }
+            Self::UInput(s) => s.send(action),
             #[cfg(feature = "x11")]
             Self::X11(s) => s.send(action),
         }
