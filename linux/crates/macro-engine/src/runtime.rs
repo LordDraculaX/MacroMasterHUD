@@ -33,6 +33,20 @@ pub enum RuntimeError {
     Backend(String),
 }
 
+/// High-precision recorded event used for in-memory replay (Windows JSON uses ms).
+#[derive(Debug, Clone)]
+struct PreciseEvent {
+    at: Duration,
+    event: MacroEvent,
+}
+
+/// Playback item with sub-millisecond timestamp.
+#[derive(Debug, Clone)]
+struct PlaybackEvent {
+    at: Duration,
+    event: MacroEvent,
+}
+
 struct Inner {
     mode: Mode,
     phase: Phase,
@@ -42,6 +56,7 @@ struct Inner {
     elapsed_ms: u64,
     current_macro: Option<String>,
     recorded_events: Vec<MacroEvent>,
+    precise_events: Vec<PreciseEvent>,
     recorded_down: HashSet<String>,
     record_start: Option<Instant>,
     active_keys: HashSet<u8>,
@@ -62,6 +77,7 @@ impl Inner {
             elapsed_ms: 0,
             current_macro: None,
             recorded_events: Vec::new(),
+            precise_events: Vec::new(),
             recorded_down: HashSet::new(),
             record_start: None,
             active_keys: HashSet::new(),
@@ -124,6 +140,7 @@ impl Runtime {
                 elapsed_ms: 0,
                 current_macro: None,
                 recorded_events: Vec::new(),
+                precise_events: Vec::new(),
                 recorded_down: HashSet::new(),
                 record_start: None,
                 active_keys: HashSet::new(),
@@ -212,6 +229,7 @@ impl Runtime {
         self.stop();
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.recorded_events.clear();
+        inner.precise_events.clear();
         inner.recorded_down.clear();
         inner.current_macro = None;
         inner.phase = Phase::Recording;
@@ -232,7 +250,9 @@ impl Runtime {
             .record_start
             .map(|s| s.elapsed().as_millis() as i64)
             .unwrap_or(0);
+        let precise_at = inner.precise_events.last().map(|e| e.at).unwrap_or(Duration::from_millis(elapsed.max(0) as u64));
         inner.recorded_events.push(MacroEvent::end(elapsed));
+        inner.precise_events.push(PreciseEvent { at: precise_at, event: MacroEvent::end(elapsed) });
         inner.record_start = None;
         let inputs = inner.recorded_events.iter().filter(|e| e.kind.is_input()).count();
         inner.phase = Phase::Idle;
@@ -242,8 +262,22 @@ impl Runtime {
         Ok(())
     }
 
-    /// Called by the X11 input source for every observed key/button/motion event.
+    /// Called by the input monitor for every observed key/button/motion event.
     pub fn handle_observed(&self, kind: EventKind, code: i32, down: bool, x: Option<i32>, y: Option<i32>) {
+        self.handle_observed_at(kind, code, down, x, y, None);
+    }
+
+    /// Same as `handle_observed`, with a precise timestamp relative to recording start
+    /// (e.g. from evdev kernel events) for sub-millisecond in-memory replay.
+    pub fn handle_observed_at(
+        &self,
+        kind: EventKind,
+        code: i32,
+        down: bool,
+        x: Option<i32>,
+        y: Option<i32>,
+        precise_at: Option<Duration>,
+    ) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         match kind {
             EventKind::Key => {
@@ -278,30 +312,37 @@ impl Runtime {
         if !allowed {
             return;
         }
-        let at = inner
-            .record_start
-            .map(|s| s.elapsed().as_millis() as i64)
-            .unwrap_or(0);
+        let at_duration = precise_at.unwrap_or_else(|| {
+            inner.record_start.map(|s| s.elapsed()).unwrap_or_default()
+        });
+        let at = at_duration.as_millis().min(i64::MAX as u128) as i64;
         inner.elapsed_ms = at.max(0) as u64;
-        if kind == EventKind::Move {
-            inner.recorded_events.push(MacroEvent {
+
+        let event = if kind == EventKind::Move {
+            MacroEvent {
                 at,
                 kind,
                 code: 0,
                 down: true,
                 x,
                 y,
-            });
-            return;
-        }
-        let id = format!("{}:{}", kind as u16, code);
-        if down {
-            if inner.recorded_down.insert(id) {
-                inner.recorded_events.push(MacroEvent::input(at, kind, code, true));
             }
-        } else if inner.recorded_down.remove(&id) {
-            inner.recorded_events.push(MacroEvent::input(at, kind, code, false));
-        }
+        } else {
+            let id = format!("{}:{}", kind as u16, code);
+            if down {
+                if !inner.recorded_down.insert(id) {
+                    return;
+                }
+                MacroEvent::input(at, kind, code, true)
+            } else {
+                if !inner.recorded_down.remove(&id) {
+                    return;
+                }
+                MacroEvent::input(at, kind, code, false)
+            }
+        };
+        inner.precise_events.push(PreciseEvent { at: at_duration, event: event.clone() });
+        inner.recorded_events.push(event);
     }
 
     pub fn save_current_macro(&self, name: &str) -> Result<PathBuf, RuntimeError> {
@@ -356,10 +397,13 @@ impl Runtime {
 
     pub fn start_playback(&self, path: Option<String>) -> Result<(), RuntimeError> {
         self.stop();
-        let (file, events) = match path {
+        let (file, events): (MacroFile, Vec<PlaybackEvent>) = match path {
             Some(path) => {
                 let file = load_macro(&path)?;
-                let events = file.events.clone();
+                let events = file.events.iter().map(|e| PlaybackEvent {
+                    at: Duration::from_millis(e.at.max(0) as u64),
+                    event: e.clone(),
+                }).collect();
                 (file, events)
             }
             None => {
@@ -367,12 +411,21 @@ impl Runtime {
                 if inner.recorded_events.is_empty() {
                     return Err(RuntimeError::NoMacro);
                 }
-                let events = inner.recorded_events.clone();
-                let duration = (events.iter().map(|e| e.at).max().unwrap_or(0) as f64 / 1000.0).ceil() as i64;
+                let events = if inner.precise_events.is_empty() {
+                    inner.recorded_events.iter().map(|e| PlaybackEvent {
+                        at: Duration::from_millis(e.at.max(0) as u64),
+                        event: e.clone(),
+                    }).collect()
+                } else {
+                    inner.precise_events.clone().into_iter().map(|e| PlaybackEvent {
+                        at: e.at,
+                        event: e.event,
+                    }).collect()
+                };
                 let file = MacroFile {
                     name: "Current recording".into(),
-                    duration,
-                    events: events.clone(),
+                    duration: (inner.recorded_events.iter().map(|e| e.at).max().unwrap_or(0) as f64 / 1000.0).ceil() as i64,
+                    events: inner.recorded_events.clone(),
                     schema_version: None,
                 };
                 (file, events)
@@ -487,7 +540,9 @@ impl Runtime {
                     .record_start
                     .map(|s| s.elapsed().as_millis() as i64)
                     .unwrap_or(0);
+                let precise_at = inner.precise_events.last().map(|e| e.at).unwrap_or(Duration::from_millis(elapsed.max(0) as u64));
                 inner.recorded_events.push(MacroEvent::end(elapsed));
+                inner.precise_events.push(PreciseEvent { at: precise_at, event: MacroEvent::end(elapsed) });
                 inner.record_start = None;
             }
             let keys: Vec<u8> = inner.active_keys.drain().collect();
@@ -555,7 +610,7 @@ fn sleep_slice(
     cancel: &AtomicBool,
     pause: &AtomicBool,
 ) -> Option<Duration> {
-    let chunk = duration.min(Duration::from_millis(10));
+    let chunk = duration.min(Duration::from_millis(2));
     if pause.load(Ordering::Relaxed) {
         thread::sleep(Duration::from_millis(10));
         return None;
@@ -617,7 +672,7 @@ struct PlaybackWorker {
     inner: Arc<Mutex<Inner>>,
     cancel: Arc<AtomicBool>,
     pause: Arc<AtomicBool>,
-    events: Vec<MacroEvent>,
+    events: Vec<PlaybackEvent>,
     name: String,
     settings: Settings,
 }
@@ -649,8 +704,9 @@ impl PlaybackWorker {
                 break;
             }
             let iter_start = Instant::now();
-            for event in &self.events {
-                let at_ms = ((event.at.max(0) as f64) / speed).round().max(0.0) as u64;
+            for playback in &self.events {
+                let event = &playback.event;
+                let offset = Duration::from_secs_f64((playback.at.as_secs_f64() / speed).max(0.0).min(u32::MAX as f64));
                 loop {
                     if self.cancel.load(Ordering::Relaxed)
                         || limit_ms.is_some_and(|limit| active_ms >= limit)
@@ -661,7 +717,7 @@ impl PlaybackWorker {
                         thread::sleep(Duration::from_millis(10));
                         continue;
                     }
-                    let target_time = iter_start + Duration::from_millis(at_ms);
+                    let target_time = iter_start + offset;
                     let now = Instant::now();
                     if now >= target_time {
                         break;
@@ -855,6 +911,20 @@ mod tests {
             rt.snapshot().settings.targets,
             vec![Target::Key(65), Target::Key(66)]
         );
+    }
+
+    #[test]
+    fn precise_timestamps_are_kept_for_replay_and_quantized_for_json() {
+        let rt = Runtime::new_ephemeral();
+        rt.start_recording().unwrap();
+        rt.handle_observed_at(EventKind::Key, 65, true, None, None, Some(Duration::from_micros(1500)));
+        rt.handle_observed_at(EventKind::Key, 65, false, None, None, Some(Duration::from_micros(2500)));
+        rt.stop_recording().unwrap();
+        let inner = rt.inner.lock().unwrap();
+        assert_eq!(inner.precise_events[0].at, Duration::from_micros(1500));
+        assert_eq!(inner.precise_events[1].at, Duration::from_micros(2500));
+        assert_eq!(inner.recorded_events[0].at, 1);
+        assert_eq!(inner.recorded_events[1].at, 2);
     }
 
     #[test]

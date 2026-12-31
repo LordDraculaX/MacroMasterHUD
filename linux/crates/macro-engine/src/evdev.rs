@@ -15,7 +15,7 @@ use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Debug, Default, Clone, Copy)]
 struct Mods {
@@ -183,8 +183,15 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
     let mut cursor = (0_i32, 0_i32);
     let mut last_move = Instant::now();
     let mut wheel_pulse: Option<(Instant, i32)> = None;
+    let mut record_start_wall: Option<SystemTime> = None;
+    let mut was_recording = false;
 
     while !stop.load(Ordering::Relaxed) {
+        let recording = runtime.snapshot().phase == Phase::Recording;
+        if recording && !was_recording {
+            record_start_wall = Some(SystemTime::now());
+        }
+        was_recording = recording;
         let ready = unsafe {
             libc::poll(
                 fds.as_mut_ptr(),
@@ -210,6 +217,8 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                 continue;
             };
             for event in events {
+                let precise_at = record_start_wall
+                    .and_then(|start| event.timestamp().duration_since(start).ok());
                 match event.event_type() {
                     EventType::KEY => {
                         let code = event.code();
@@ -225,7 +234,7 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                         if let Some(kind) = mouse_button_to_kind(code) {
                             // EV_REPEAT (2) ignored for buttons.
                             if value != 2 {
-                                runtime.handle_observed(kind, 0, down, None, None);
+                                runtime.handle_observed_at(kind, 0, down, None, None, precise_at);
                             }
                         } else if let Some(vk) = keycode_to_vk(code) {
                             if value == 2 {
@@ -238,12 +247,12 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                                     swallowed.insert(vk);
                                     runtime.invoke_hotkey(vk);
                                 } else {
-                                    runtime.handle_observed(EventKind::Key, vk as i32, true, None, None);
+                                    runtime.handle_observed_at(EventKind::Key, vk as i32, true, None, None, precise_at);
                                 }
                             } else if swallowed.remove(&vk) {
                                 // Swallow the release of a control hotkey.
                             } else {
-                                runtime.handle_observed(EventKind::Key, vk as i32, false, None, None);
+                                runtime.handle_observed_at(EventKind::Key, vk as i32, false, None, None, precise_at);
                             }
                         }
                         if !down {
@@ -256,7 +265,7 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                         8 if event.value() != 0 => {
                             let delta = if event.value() > 0 { 120 } else { -120 };
                             let snap = runtime.snapshot();
-                            runtime.handle_observed(EventKind::Wheel, delta, true, None, None);
+                            runtime.handle_observed_at(EventKind::Wheel, delta, true, None, None, precise_at);
                             if snap.phase != Phase::Recording {
                                 wheel_pulse = Some((Instant::now(), delta));
                             }
@@ -282,12 +291,13 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                     )
                 {
                     last_move = Instant::now();
-                    runtime.handle_observed(
+                    runtime.handle_observed_at(
                         EventKind::Move,
                         0,
                         true,
                         Some(cursor.0),
                         Some(cursor.1),
+                        precise_at,
                     );
                 }
             }
