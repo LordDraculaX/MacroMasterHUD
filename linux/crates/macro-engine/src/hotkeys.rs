@@ -189,7 +189,16 @@ fn drain_events(
                     let snap = runtime.snapshot();
                     let is_hotkey = crate::state::active_hotkey_vks(&snap.settings, snap.mode)
                         .contains(&vk);
-                    if is_hotkey && snap.phase != Phase::Recording {
+                    let record_key = crate::state::vk_from_label(&snap.settings.record_key);
+                    let abort_key = crate::state::vk_from_label(&snap.settings.abort_key);
+                    let start_key = crate::state::vk_from_label(&snap.settings.start_key);
+                    let stop_key = crate::state::vk_from_label(&snap.settings.stop_key);
+                    let control_during_record = snap.phase == Phase::Recording
+                        && (Some(vk) == record_key || Some(vk) == abort_key);
+                    let control_during_click = snap.phase == Phase::Clicking
+                        && (Some(vk) == start_key || Some(vk) == stop_key);
+                    if (is_hotkey && snap.phase != Phase::Recording) || control_during_record || control_during_click {
+                        // Don't record control hotkeys into the macro/clicker stream.
                         runtime.invoke_hotkey(vk);
                     } else {
                         runtime.handle_observed(EventKind::Key, vk as i32, true, None, None);
@@ -198,7 +207,20 @@ fn drain_events(
             }
             Event::KeyRelease(ev) => {
                 if let Some(&vk) = keycode_to_vk.get(&ev.detail) {
-                    runtime.handle_observed(EventKind::Key, vk as i32, false, None, None);
+                    let snap = runtime.snapshot();
+                    let record_key = crate::state::vk_from_label(&snap.settings.record_key);
+                    let abort_key = crate::state::vk_from_label(&snap.settings.abort_key);
+                    let start_key = crate::state::vk_from_label(&snap.settings.start_key);
+                    let stop_key = crate::state::vk_from_label(&snap.settings.stop_key);
+                    let control_during_record = snap.phase == Phase::Recording
+                        && (Some(vk) == record_key || Some(vk) == abort_key);
+                    let control_during_click = snap.phase == Phase::Clicking
+                        && (Some(vk) == start_key || Some(vk) == stop_key);
+                    if control_during_record || control_during_click {
+                        // Swallow release for control keys.
+                    } else {
+                        runtime.handle_observed(EventKind::Key, vk as i32, false, None, None);
+                    }
                 }
             }
             _ => {}
