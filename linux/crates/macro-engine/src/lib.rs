@@ -6,6 +6,8 @@
 pub mod config;
 pub mod runtime;
 pub mod state;
+pub mod uinput;
+pub mod backend;
 
 #[cfg(feature = "x11")]
 pub mod hotkeys;

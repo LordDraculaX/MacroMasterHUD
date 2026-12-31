@@ -34,9 +34,16 @@ It now matches the Windows feature model (same macro JSON contract, same mode/ti
 
 ## Linux support / caveats
 
-- **X11 / XWayland:** supported for global hotkeys and input injection (this is the target for feature parity).
-- **Native Wayland:** global key grabs and synthetic input are restricted by design. On a Wayland session with XWayland (`DISPLAY` present) this can still work for X11/XWayland apps; native Wayland apps may require a future uinput/portal backend. The app reports the detected session/backend in the footer.
-- Recording/visualization uses X11 key grabs + pointer polling (no root needed). It is best-effort and intended for X11/XWayland sessions.
+- **Input injection backend:** prefers **uinput** (`/dev/uinput`) when accessible — this works on both Wayland and X11. If uinput is not accessible it falls back to **X11 XTEST**.
+- **uinput permission (one-time, recommended for Wayland):**
+  ```bash
+  sudo usermod -aG input $USER
+  # then log out and log back in
+  ```
+  Security note: the `input` group can read input devices; only do this on a trusted personal machine.
+- **X11 / XWayland:** supported for global hotkeys and XTEST injection. Global hotkey grabs/record observation are X11/XWayland-based.
+- **Native Wayland:** input *injection* works via uinput when permitted; global hotkey/record observation still relies on the X11 path (works in XWayland sessions). Native-Wayland-only global shortcuts need a portal/compositor backend (future work).
+- Recording/visualization uses X11 key grabs + pointer polling (no root needed). It is best-effort.
 
 ## System dependencies (Arch)
 

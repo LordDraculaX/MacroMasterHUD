@@ -170,6 +170,49 @@ pub struct Snapshot {
     pub hotkeys: Vec<String>,
 }
 
+/// A hotkey can be a plain key (`F6`) or a combo (`CTRL+ALT+F6`).
+/// Modifiers are matched as: Ctrl, Shift, Alt, Win/Meta.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Hotkey {
+    pub vk: u8,
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+pub fn parse_hotkey(value: &str) -> Option<Hotkey> {
+    let mut ctrl = false;
+    let mut shift = false;
+    let mut alt = false;
+    let mut meta = false;
+    let mut main: Option<u8> = None;
+    for raw in value.split('+') {
+        let part = normalize_hotkey(raw);
+        if part.is_empty() { continue; }
+        match part.as_str() {
+            "CTRL" | "CONTROL" => ctrl = true,
+            "SHIFT" => shift = true,
+            "ALT" => alt = true,
+            "WIN" | "META" | "SUPER" => meta = true,
+            other => {
+                main = vk_from_label(other);
+            }
+        }
+    }
+    main.map(|vk| Hotkey { vk, ctrl, shift, alt, meta })
+}
+
+pub fn hotkey_label(hk: &Hotkey) -> String {
+    let mut parts = Vec::new();
+    if hk.ctrl { parts.push("CTRL".to_owned()); }
+    if hk.shift { parts.push("SHIFT".to_owned()); }
+    if hk.alt { parts.push("ALT".to_owned()); }
+    if hk.meta { parts.push("WIN".to_owned()); }
+    parts.push(keysym_label(hk.vk));
+    parts.join("+")
+}
+
 /// Mirrors `Normalize-Hotkey` and `Get-VirtualKeyCode` in `MacroMasterHUD.ps1`.
 pub fn normalize_hotkey(value: &str) -> String {
     let key = value.trim().to_ascii_uppercase();
@@ -254,6 +297,10 @@ pub fn keysym_label(vk: u8) -> String {
         .unwrap_or_else(|| format!("VK{vk}"))
 }
 
+pub fn parse_hotkey_main_vk(value: &str) -> Option<u8> {
+    parse_hotkey(value).map(|h| h.vk)
+}
+
 /// Mirrors `Get-PlaybackRepeatTarget`: -1 = infinite, >0 = count, 1 = one pass.
 pub fn loop_target(settings: &Settings) -> i64 {
     match settings.loop_mode {
@@ -277,28 +324,6 @@ pub fn click_interval_ms(cps: u32, turbo: bool) -> u64 {
     }
 }
 
-/// Standard virtual keyboard layout for the visualizer (rows of labels + VK codes).
-pub fn keyboard_layout() -> Vec<Vec<(String, u8)>> {
-    let row = |labels: &[&str]| -> Vec<(String, u8)> {
-        labels
-            .iter()
-            .filter_map(|label| vk_from_label(label).map(|vk| (labels_display(label), vk)))
-            .collect()
-    };
-    vec![
-        row(&["ESC", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"]),
-        row(&["~", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "BACKSPACE"]),
-        row(&["TAB", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\"]),
-        row(&["CAPSLOCK", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "ENTER"]),
-        row(&["SHIFT", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "SHIFT"]),
-        row(&["CTRL", "WIN", "ALT", "SPACE", "ALT", "MENU", "CTRL", "LEFT", "UP", "DOWN", "RIGHT"]),
-    ]
-}
-
-fn labels_display(label: &str) -> String {
-    normalize_hotkey(label)
-}
-
 pub fn active_hotkey_vks(settings: &Settings, mode: Mode) -> HashSet<u8> {
     let labels = match mode {
         Mode::Macro => vec![
@@ -309,7 +334,7 @@ pub fn active_hotkey_vks(settings: &Settings, mode: Mode) -> HashSet<u8> {
         ],
         Mode::Clicker => vec![settings.start_key.clone(), settings.stop_key.clone()],
     };
-    labels.iter().filter_map(|l| vk_from_label(l)).collect()
+    labels.iter().filter_map(|l| parse_hotkey_main_vk(l)).collect()
 }
 
 pub fn is_input_kind(kind: EventKind) -> bool {

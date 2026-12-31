@@ -7,7 +7,7 @@ use macro_engine::state::{ClickOrder, LoopMode, Mode, Settings, Snapshot, Target
 use macro_schema::{load_macro, parse_macro_json, validate};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{command, Manager, State};
+use tauri::{command, State};
 
 pub struct AppState {
     pub runtime: Runtime,
@@ -51,11 +51,7 @@ pub struct AppInfo {
 #[command]
 pub fn app_info() -> AppInfo {
     let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into());
-    let backend = if std::env::var_os("DISPLAY").is_some() {
-        "X11 XTEST (x11rb)".to_owned()
-    } else {
-        "No X11 DISPLAY — X11 backend unavailable (Wayland support planned)".to_owned()
-    };
+    let backend = macro_engine::backend::backend_status();
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         session_type,

@@ -6,7 +6,7 @@ use crate::state::{
     click_interval_ms, keysym_label, loop_target, should_repeat, HistoryEntry, Mode, Phase,
     Settings, Snapshot, Target,
 };
-use crate::x11::X11Sink;
+use crate::backend::AnySink;
 use crate::InputSink;
 use macro_schema::{load_macro, validate, EventKind, MacroEvent, MacroFile};
 use std::collections::HashSet;
@@ -495,7 +495,7 @@ impl Runtime {
             inner.stop_work();
             (keys, mouse)
         };
-        if let Ok(mut sink) = X11Sink::connect() {
+        if let Ok(mut sink) = AnySink::connect() {
             for vk in active_keys {
                 let _ = sink.send(crate::InputAction::KeyUp(vk));
             }
@@ -517,35 +517,29 @@ impl Runtime {
             (inner.mode, inner.settings.clone(), inner.phase)
         };
         let label = keysym_label(vk);
+        let matches = |binding: &str| crate::state::parse_hotkey_main_vk(binding) == Some(vk);
         match mode {
             Mode::Macro => {
-                if vk == crate::state::vk_from_label(&settings.record_key).unwrap_or(0) {
+                if matches(&settings.record_key) {
                     let _ = match phase {
                         Phase::Recording => self.stop_recording(),
                         _ => self.start_recording(),
                     };
-                } else if vk == crate::state::vk_from_label(&settings.playback_key).unwrap_or(0) {
+                } else if matches(&settings.playback_key) {
                     match phase {
                         Phase::Playing | Phase::Paused => self.stop(),
-                        _ => {
-                            let _ = self.start_playback(None);
-                        }
+                        _ => { let _ = self.start_playback(None); }
                     }
-                } else if vk == crate::state::vk_from_label(&settings.abort_key).unwrap_or(0) {
+                } else if matches(&settings.abort_key) {
                     self.stop();
                 } else if vk == 0x78 {
-                    // F9 pause/resume
                     let _ = self.toggle_pause();
                 }
             }
             Mode::Clicker => {
-                if vk == crate::state::vk_from_label(&settings.start_key).unwrap_or(0) {
-                    if phase == Phase::Clicking {
-                        self.stop();
-                    } else {
-                        let _ = self.start_clicker();
-                    }
-                } else if vk == crate::state::vk_from_label(&settings.stop_key).unwrap_or(0) {
+                if matches(&settings.start_key) {
+                    if phase == Phase::Clicking { self.stop(); } else { let _ = self.start_clicker(); }
+                } else if matches(&settings.stop_key) {
                     self.stop();
                 }
             }
@@ -599,7 +593,7 @@ fn event_action(event: &MacroEvent) -> Option<crate::InputAction> {
     }
 }
 
-fn release_actions(sink: &mut X11Sink<x11rb::rust_connection::RustConnection>, held: &HashSet<(u16, i32)>) {
+fn release_actions(sink: &mut AnySink, held: &HashSet<(u16, i32)>) {
     for &(kind, code) in held {
         if let Some(kind) = EventKind::from_u16(kind) {
             match kind {
@@ -630,11 +624,11 @@ struct PlaybackWorker {
 
 impl PlaybackWorker {
     fn run(self) {
-        let mut sink = match X11Sink::connect() {
+        let mut sink = match AnySink::connect() {
             Ok(sink) => sink,
             Err(err) => {
                 let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-                inner.status = format!("●  X11 BACKEND ERROR: {err}");
+                inner.status = format!("●  INPUT BACKEND ERROR: {err}");
                 inner.stop_work();
                 return;
             }
@@ -746,11 +740,11 @@ struct ClickerWorker {
 
 impl ClickerWorker {
     fn run(self) {
-        let mut sink = match X11Sink::connect() {
+        let mut sink = match AnySink::connect() {
             Ok(sink) => sink,
             Err(err) => {
                 let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-                inner.status = format!("●  X11 BACKEND ERROR: {err}");
+                inner.status = format!("●  INPUT BACKEND ERROR: {err}");
                 inner.stop_work();
                 return;
             }
