@@ -2,26 +2,42 @@
 
 use macro_engine::config;
 use macro_engine::hotkeys::InputMonitor;
+use macro_engine::lock::InstanceLock;
 use macro_engine::runtime::Runtime;
+use std::sync::OnceLock;
 use macro_engine::state::{ClickOrder, LoopMode, Mode, Snapshot, Target};
 use macro_schema::{load_macro, parse_macro_json, validate};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{command, State};
 
+static ACTIVE_RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+/// Called from the panic hook to release any held keys/buttons before aborting.
+pub fn emergency_release() {
+    if let Some(rt) = ACTIVE_RUNTIME.get() {
+        rt.emergency_release();
+    }
+}
+
 pub struct AppState {
     pub runtime: Runtime,
     monitor: Mutex<Option<InputMonitor>>,
+    _lock: Option<InstanceLock>,
 }
 
 impl AppState {
-    pub fn new() -> Self {
+    /// Returns `Err` if another instance is already running.
+    pub fn new() -> Result<Self, String> {
         let runtime = Runtime::new();
+        let _lock = Some(InstanceLock::acquire().map_err(|e| e.to_string())?);
+        let _ = ACTIVE_RUNTIME.set(runtime.clone());
         let monitor = InputMonitor::start(runtime.clone()).ok();
-        Self {
+        Ok(Self {
             runtime,
             monitor: Mutex::new(monitor),
-        }
+            _lock,
+        })
     }
 
     pub fn refresh_monitor(&self) {
@@ -41,9 +57,14 @@ impl AppState {
     }
 }
 
-impl Default for AppState {
-    fn default() -> Self {
-        Self::new()
+impl Drop for AppState {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.monitor.lock() {
+            if let Some(mut monitor) = guard.take() {
+                monitor.stop();
+            }
+        }
+        self.runtime.emergency_release();
     }
 }
 
@@ -99,6 +120,7 @@ pub struct SettingsPatch {
     pub turbo: bool,
     pub clicker_duration: i64,
     pub click_order: String,
+    pub hotkeys_enabled: bool,
 }
 
 fn parse_loop_mode(value: &str) -> LoopMode {
@@ -136,6 +158,7 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Resu
     settings.turbo = patch.turbo;
     settings.clicker_duration = patch.clicker_duration.max(0);
     settings.click_order = parse_click_order(&patch.click_order);
+    settings.hotkeys_enabled = patch.hotkeys_enabled;
     state.runtime.update_settings(settings).map_err(|e| e.to_string())?;
     state.refresh_monitor();
     Ok(state.runtime.snapshot())

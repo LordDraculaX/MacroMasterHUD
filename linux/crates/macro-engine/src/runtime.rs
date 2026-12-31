@@ -103,12 +103,24 @@ impl Inner {
     }
 }
 
+type ChangeListener = Arc<dyn Fn() + Send + Sync>;
+
+fn notify_listeners(listeners: &Arc<Mutex<Vec<ChangeListener>>>) {
+    let list = listeners.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for listener in list {
+        listener();
+    }
+}
+
 #[derive(Clone)]
 pub struct Runtime {
     inner: Arc<Mutex<Inner>>,
     cancel: Arc<AtomicBool>,
     pause: Arc<AtomicBool>,
     persist: bool,
+    /// Inputs injected by the playback worker that are currently held down.
+    held_by_sink: Arc<Mutex<HashSet<(u16, i32)>>>,
+    listeners: Arc<Mutex<Vec<ChangeListener>>>,
 }
 
 impl Default for Runtime {
@@ -120,6 +132,18 @@ impl Default for Runtime {
 impl Runtime {
     pub fn new() -> Self {
         Self::with_persist(true)
+    }
+
+    /// Subscribe to state changes (UI can push a snapshot immediately).
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        self.listeners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(Arc::new(listener));
+    }
+
+    fn notify(&self) {
+        notify_listeners(&self.listeners);
     }
 
     /// For tests: no disk reads/writes.
@@ -153,6 +177,8 @@ impl Runtime {
             cancel: Arc::new(AtomicBool::new(false)),
             pause: Arc::new(AtomicBool::new(false)),
             persist,
+            held_by_sink: Arc::new(Mutex::new(HashSet::new())),
+            listeners: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -187,6 +213,8 @@ impl Runtime {
         inner.elapsed_ms = 0;
         inner.stop_work();
         config::log_diagnostic(&format!("mode switched to {mode:?}"));
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
@@ -196,6 +224,8 @@ impl Runtime {
         }
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.settings = settings;
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
@@ -212,17 +242,23 @@ impl Runtime {
         inner.current_macro = None;
         inner.stop_work();
         config::log_diagnostic("settings reset to defaults");
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
     pub fn refresh_history(&self) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.history = config::list_macros();
+        drop(inner);
+        self.notify();
     }
 
     pub fn timer_reset(&self) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.elapsed_ms = 0;
+        drop(inner);
+        self.notify();
     }
 
     pub fn start_recording(&self) -> Result<(), RuntimeError> {
@@ -238,6 +274,8 @@ impl Runtime {
         inner.status = "●  RECORDING".into();
         inner.status_detail = "Press Record again or F6 to stop".into();
         config::log_diagnostic("recording started");
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
@@ -259,6 +297,8 @@ impl Runtime {
         inner.status = format!("●  READY · {inputs} INPUTS");
         inner.status_detail = "Use Save Current to keep this recording".into();
         config::log_diagnostic(&format!("recording stopped inputs={inputs}"));
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
@@ -380,18 +420,21 @@ impl Runtime {
         let path = config::save_macro(&file)?;
         config::log_diagnostic(&format!("macro saved path={}", path.display()));
         self.refresh_history();
+        self.notify();
         Ok(path)
     }
 
     pub fn rename_macro(&self, path: &str, name: &str) -> Result<(), RuntimeError> {
         config::rename_macro(path, name)?;
         self.refresh_history();
+        self.notify();
         Ok(())
     }
 
     pub fn delete_macro(&self, path: &str) -> Result<(), RuntimeError> {
         config::delete_macro(path)?;
         self.refresh_history();
+        self.notify();
         Ok(())
     }
 
@@ -451,11 +494,14 @@ impl Runtime {
             inner: Arc::clone(&self.inner),
             cancel: Arc::clone(&self.cancel),
             pause: Arc::clone(&self.pause),
+            held_by_sink: Arc::clone(&self.held_by_sink),
+            listeners: Arc::clone(&self.listeners),
             events,
             name: file.name,
             settings,
         };
         thread::spawn(move || worker.run());
+        self.notify();
         Ok(())
     }
 
@@ -474,6 +520,8 @@ impl Runtime {
             }
             _ => {}
         }
+        drop(inner);
+        self.notify();
         Ok(())
     }
 
@@ -490,6 +538,7 @@ impl Runtime {
         if self.persist {
             config::save_settings(&settings)?;
         }
+        self.notify();
         Ok(())
     }
 
@@ -523,9 +572,11 @@ impl Runtime {
             inner: Arc::clone(&self.inner),
             cancel: Arc::clone(&self.cancel),
             pause: Arc::clone(&self.pause),
+            listeners: Arc::clone(&self.listeners),
             settings,
         };
         thread::spawn(move || worker.run());
+        self.notify();
         Ok(())
     }
 
@@ -533,7 +584,13 @@ impl Runtime {
     pub fn stop(&self) {
         self.cancel.store(true, Ordering::Release);
         self.pause.store(false, Ordering::Release);
-        let (active_keys, active_mouse) = {
+        let (active_keys, active_mouse, sink_held) = {
+            let held_by_sink: Vec<(u16, i32)> = self
+                .held_by_sink
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .drain()
+                .collect();
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             if inner.phase == Phase::Recording {
                 let elapsed = inner
@@ -548,7 +605,7 @@ impl Runtime {
             let keys: Vec<u8> = inner.active_keys.drain().collect();
             let mouse: Vec<u16> = inner.active_mouse.drain().collect();
             inner.stop_work();
-            (keys, mouse)
+            (keys, mouse, held_by_sink)
         };
         if let Ok(mut sink) = AnySink::connect() {
             for vk in active_keys {
@@ -561,8 +618,15 @@ impl Runtime {
                     }
                 }
             }
+            release_actions(&mut sink, &sink_held.into_iter().collect());
         }
         config::log_diagnostic("work stopped");
+        self.notify();
+    }
+
+    /// Last-resort release for panic hook / process exit.
+    pub fn emergency_release(&self) {
+        self.stop();
     }
 
     /// Invoke the global hotkey bound to a VK code (called by the X11 hotkey manager).
@@ -672,6 +736,8 @@ struct PlaybackWorker {
     inner: Arc<Mutex<Inner>>,
     cancel: Arc<AtomicBool>,
     pause: Arc<AtomicBool>,
+    held_by_sink: Arc<Mutex<HashSet<(u16, i32)>>>,
+    listeners: Arc<Mutex<Vec<ChangeListener>>>,
     events: Vec<PlaybackEvent>,
     name: String,
     settings: Settings,
@@ -697,7 +763,7 @@ impl PlaybackWorker {
         };
         let mut active_ms: u64 = 0;
         let mut iteration = 1usize;
-        let mut held: HashSet<(u16, i32)> = HashSet::new();
+        let held = Arc::clone(&self.held_by_sink);
 
         'outer: loop {
             if self.cancel.load(Ordering::Relaxed) {
@@ -733,10 +799,13 @@ impl PlaybackWorker {
                 }
                 if let Some(action) = event_action(event) {
                     let key = (event.kind as u16, event.code);
-                    if event.down {
-                        held.insert(key);
-                    } else {
-                        held.remove(&key);
+                    {
+                        let mut set = held.lock().unwrap_or_else(|e| e.into_inner());
+                        if event.down {
+                            set.insert(key);
+                        } else {
+                            set.remove(&key);
+                        }
                     }
                     if let Err(err) = sink.send(action) {
                         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -755,7 +824,12 @@ impl PlaybackWorker {
             iteration += 1;
         }
 
-        release_actions(&mut sink, &held);
+        let held_snapshot: HashSet<(u16, i32)> = held
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain()
+            .collect();
+        release_actions(&mut sink, &held_snapshot);
         let cancelled = self.cancel.load(Ordering::Relaxed);
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.elapsed_ms = active_ms;
@@ -766,6 +840,7 @@ impl PlaybackWorker {
             "●  PLAYBACK FINISHED".into()
         };
         config::log_diagnostic(&format!("playback ended name={} elapsedMs={active_ms}", self.name));
+        notify_listeners(&self.listeners);
     }
 }
 
@@ -791,6 +866,7 @@ struct ClickerWorker {
     inner: Arc<Mutex<Inner>>,
     cancel: Arc<AtomicBool>,
     pause: Arc<AtomicBool>,
+    listeners: Arc<Mutex<Vec<ChangeListener>>>,
     settings: Settings,
 }
 
@@ -876,6 +952,7 @@ impl ClickerWorker {
             "TIME UP".into()
         };
         config::log_diagnostic(&format!("clicker ended elapsedMs={active_ms}"));
+        notify_listeners(&self.listeners);
     }
 }
 

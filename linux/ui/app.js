@@ -129,6 +129,7 @@ function currentSettingsPatch() {
     turbo: $('turboCheck').checked,
     clickerDuration,
     clickOrder,
+    hotkeysEnabled: $('hotkeysEnabled').checked,
   };
 }
 
@@ -164,6 +165,7 @@ function normSettings(s) {
     clickerDuration: Number(pick(s,'clickerDuration','ClickerDuration') ?? 0),
     clickOrder: pick(s,'clickOrder','ClickOrder') ?? 'simultaneous',
     targets: pick(s,'targets','Targets') ?? [],
+    hotkeysEnabled: pick(s,'hotkeysEnabled','HotkeysEnabled') !== false,
   };
 }
 
@@ -210,6 +212,7 @@ function render() {
   setCheck('recordMouseMovement', s.recordMouseMovement);
   setCheck('recordClicksScrolls', s.recordClicksScrolls);
   setCheck('recordKeyboard', s.recordKeyboard);
+  setCheck('hotkeysEnabled', s.hotkeysEnabled);
   const lm = String(s.loopMode).toLowerCase();
   $('loopInf').checked = (lm === 'infinite' || lm === 'onepass');
   $('loopCount').checked = lm === 'count';
@@ -399,7 +402,7 @@ async function bind() {
   $('speedSlider').onchange = pushSettings;
 
   // settings changes
-  for (const id of ['recordKey','playbackKey','abortKey','startKeyBox','stopKeyBox','loopCountBox','recordMouseMovement','recordClicksScrolls','recordKeyboard','loopInf','loopCount','turboCheck','unlimitedRadio','timerRadio','simRadio','seqRadio','clickH','clickM','clickS']) {
+  for (const id of ['recordKey','playbackKey','abortKey','startKeyBox','stopKeyBox','loopCountBox','recordMouseMovement','recordClicksScrolls','recordKeyboard','loopInf','loopCount','turboCheck','unlimitedRadio','timerRadio','simRadio','seqRadio','clickH','clickM','clickS','hotkeysEnabled']) {
     const el = $(id);
     el.addEventListener('change', pushSettings);
   }
@@ -415,8 +418,13 @@ async function main() {
   renderSpamKeys();
   await bind();
   await refresh();
-  // Poll snapshot for timer/highlight updates.
-  state.poll = setInterval(refresh, 250);
+  // Push snapshots immediately on state changes; light poll keeps the timer smooth.
+  try {
+    await window.__TAURI__.event.listen('state-changed', (event) => {
+      if (event.payload) { state.snap = event.payload; render(); }
+    });
+  } catch (e) { console.error('state event listen failed', e); }
+  state.poll = setInterval(refresh, 500);
   try {
     const info = await invoke('app_info');
     $('backendText').textContent = `IN: ${info.captureBackend} · OUT: ${info.backend} · ${info.sessionType} · ${info.configDir}`;

@@ -7,7 +7,7 @@
 use crate::config;
 use crate::runtime::Runtime;
 use crate::state::{parse_hotkey, Mode, Phase, Settings};
-use crate::uinput::{keycode_to_vk, mouse_button_to_kind};
+use crate::uinput::{keycode_to_vk, mouse_button_to_kind, scale_from_abs, scale_to_abs};
 use evdev::{Device, EventType, KeyCode, RelativeAxisCode};
 use macro_schema::EventKind;
 use std::collections::HashSet;
@@ -79,7 +79,15 @@ fn is_control(
     phase: Phase,
     vk: u8,
     mods: Mods,
+    hotkeys_enabled: bool,
 ) -> bool {
+    // Even with global hotkeys disabled, keep the emergency abort/stop key active.
+    if !hotkeys_enabled {
+        return match mode {
+            Mode::Macro => matches(&hk.abort, vk, mods),
+            Mode::Clicker => matches(&hk.stop, vk, mods),
+        };
+    }
     if mode == Mode::Macro && vk == 0x78 {
         // F9 pause/resume
         return true;
@@ -166,7 +174,18 @@ impl Drop for EvdevMonitor {
     }
 }
 
+fn screen_size() -> (i32, i32) {
+    #[cfg(feature = "x11")]
+    if let Some(size) = crate::x11::screen_size() {
+        if size.0 > 0 && size.1 > 0 {
+            return size;
+        }
+    }
+    (1920, 1080)
+}
+
 fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool>) {
+    let screen = screen_size();
     let mut fds: Vec<libc::pollfd> = devices
         .iter()
         .map(|dev| libc::pollfd {
@@ -177,8 +196,12 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
         .collect();
     let mut mods = Mods::default();
     let mut swallowed: HashSet<u8> = HashSet::new();
+    // Keep cursor in 0..65535 evdev/uinput absolute space; convert to/from pixels
+    // so recorded JSON stays screen-pixel based (Windows-compatible).
     #[cfg(feature = "x11")]
-    let mut cursor = crate::x11::pointer_position().unwrap_or((0, 0));
+    let mut cursor = crate::x11::pointer_position()
+        .map(|(x, y)| scale_to_abs(x, y, screen))
+        .unwrap_or((0, 0));
     #[cfg(not(feature = "x11"))]
     let mut cursor = (0_i32, 0_i32);
     let mut last_move = Instant::now();
@@ -241,7 +264,14 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                                 // Ignore OS key-repeat when recording.
                                 continue;
                             }
-                            let control = is_control(&hk, snap.mode, snap.phase, vk, mods);
+                            let control = is_control(
+                                &hk,
+                                snap.mode,
+                                snap.phase,
+                                vk,
+                                mods,
+                                snap.settings.hotkeys_enabled,
+                            );
                             if down {
                                 if control {
                                     swallowed.insert(vk);
@@ -291,12 +321,13 @@ fn monitor_loop(mut devices: Vec<Device>, runtime: Runtime, stop: Arc<AtomicBool
                     )
                 {
                     last_move = Instant::now();
+                    let (px, py) = scale_from_abs(cursor.0, cursor.1, screen);
                     runtime.handle_observed_at(
                         EventKind::Move,
                         0,
                         true,
-                        Some(cursor.0),
-                        Some(cursor.1),
+                        Some(px),
+                        Some(py),
                         precise_at,
                     );
                 }

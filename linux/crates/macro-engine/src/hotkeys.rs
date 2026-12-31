@@ -178,14 +178,21 @@ fn grab_hotkeys(
     }
     grabbed.clear();
     let snap = runtime.snapshot();
-    let labels = match snap.mode {
-        Mode::Macro => vec![
-            snap.settings.record_key.clone(),
-            snap.settings.playback_key.clone(),
-            snap.settings.abort_key.clone(),
-            "F9".into(),
-        ],
-        Mode::Clicker => vec![snap.settings.start_key.clone(), snap.settings.stop_key.clone()],
+    let labels = if !snap.settings.hotkeys_enabled {
+        match snap.mode {
+            Mode::Macro => vec![snap.settings.abort_key.clone()],
+            Mode::Clicker => vec![snap.settings.stop_key.clone()],
+        }
+    } else {
+        match snap.mode {
+            Mode::Macro => vec![
+                snap.settings.record_key.clone(),
+                snap.settings.playback_key.clone(),
+                snap.settings.abort_key.clone(),
+                "F9".into(),
+            ],
+            Mode::Clicker => vec![snap.settings.start_key.clone(), snap.settings.stop_key.clone()],
+        }
     };
     for label in labels {
         if let Some(vk) = vk_from_label(&label) {
@@ -263,26 +270,34 @@ fn drain_events(
                 if let Some(&vk) = keycode_to_vk.get(&ev.detail) {
                     let snap = runtime.snapshot();
                     let (ctrl, shift, alt, meta) = mods_from_mask(u16::from(ev.state));
-                    let is_hotkey = crate::state::active_hotkey_vks(&snap.settings, snap.mode).contains(&vk)
-                        && match snap.mode {
+                    let enabled = snap.settings.hotkeys_enabled;
+                    let abort = match snap.mode {
+                        Mode::Macro => hotkey_matches(&snap.settings.abort_key, vk, ctrl, shift, alt, meta),
+                        Mode::Clicker => hotkey_matches(&snap.settings.stop_key, vk, ctrl, shift, alt, meta),
+                    };
+                    let is_hotkey = if !enabled {
+                        abort
+                    } else {
+                        match snap.mode {
                             Mode::Macro => {
                                 hotkey_matches(&snap.settings.record_key, vk, ctrl, shift, alt, meta)
                                     || hotkey_matches(&snap.settings.playback_key, vk, ctrl, shift, alt, meta)
-                                    || hotkey_matches(&snap.settings.abort_key, vk, ctrl, shift, alt, meta)
+                                    || abort
                                     || vk == 0x78 // F9 pause/resume
                             }
                             Mode::Clicker => {
                                 hotkey_matches(&snap.settings.start_key, vk, ctrl, shift, alt, meta)
-                                    || hotkey_matches(&snap.settings.stop_key, vk, ctrl, shift, alt, meta)
+                                    || abort
                             }
-                        };
+                        }
+                    };
                     let control_during_record = snap.phase == Phase::Recording && (
-                        hotkey_matches(&snap.settings.record_key, vk, ctrl, shift, alt, meta)
-                        || hotkey_matches(&snap.settings.abort_key, vk, ctrl, shift, alt, meta)
+                        (enabled && hotkey_matches(&snap.settings.record_key, vk, ctrl, shift, alt, meta))
+                        || abort
                     );
                     let control_during_click = snap.phase == Phase::Clicking && (
-                        hotkey_matches(&snap.settings.start_key, vk, ctrl, shift, alt, meta)
-                        || hotkey_matches(&snap.settings.stop_key, vk, ctrl, shift, alt, meta)
+                        (enabled && hotkey_matches(&snap.settings.start_key, vk, ctrl, shift, alt, meta))
+                        || abort
                     );
                     if (is_hotkey && snap.phase != Phase::Recording) || control_during_record || control_during_click {
                         runtime.invoke_hotkey(vk);
@@ -295,13 +310,18 @@ fn drain_events(
                 if let Some(&vk) = keycode_to_vk.get(&ev.detail) {
                     let snap = runtime.snapshot();
                     let (ctrl, shift, alt, meta) = mods_from_mask(u16::from(ev.state));
+                    let enabled = snap.settings.hotkeys_enabled;
+                    let abort = match snap.mode {
+                        Mode::Macro => hotkey_matches(&snap.settings.abort_key, vk, ctrl, shift, alt, meta),
+                        Mode::Clicker => hotkey_matches(&snap.settings.stop_key, vk, ctrl, shift, alt, meta),
+                    };
                     let control_during_record = snap.phase == Phase::Recording && (
-                        hotkey_matches(&snap.settings.record_key, vk, ctrl, shift, alt, meta)
-                        || hotkey_matches(&snap.settings.abort_key, vk, ctrl, shift, alt, meta)
+                        (enabled && hotkey_matches(&snap.settings.record_key, vk, ctrl, shift, alt, meta))
+                        || abort
                     );
                     let control_during_click = snap.phase == Phase::Clicking && (
-                        hotkey_matches(&snap.settings.start_key, vk, ctrl, shift, alt, meta)
-                        || hotkey_matches(&snap.settings.stop_key, vk, ctrl, shift, alt, meta)
+                        (enabled && hotkey_matches(&snap.settings.start_key, vk, ctrl, shift, alt, meta))
+                        || abort
                     );
                     if control_during_record || control_during_click {
                         // Swallow release for control keys.

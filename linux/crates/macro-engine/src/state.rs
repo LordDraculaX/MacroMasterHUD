@@ -104,6 +104,8 @@ pub struct Settings {
     pub click_order: ClickOrder,
     #[serde(rename = "targets", alias = "Targets", default)]
     pub targets: Vec<Target>,
+    #[serde(rename = "hotkeysEnabled", alias = "HotkeysEnabled", default = "default_true")]
+    pub hotkeys_enabled: bool,
 }
 
 fn default_record_key() -> String { "F6".into() }
@@ -137,6 +139,7 @@ impl Default for Settings {
             clicker_duration: 0,
             click_order: ClickOrder::Simultaneous,
             targets: Vec::new(),
+            hotkeys_enabled: true,
         }
     }
 }

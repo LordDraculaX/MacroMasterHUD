@@ -37,6 +37,33 @@ const SYN_REPORT: u16 = 0;
 const REL_WHEEL: u16 = 8;
 const ABS_X: u16 = 0;
 const ABS_Y: u16 = 1;
+const ABS_MAX: i32 = 65535;
+
+fn screen_size() -> (i32, i32) {
+    #[cfg(feature = "x11")]
+    if let Some(size) = crate::x11::screen_size() {
+        if size.0 > 0 && size.1 > 0 {
+            return size;
+        }
+    }
+    (1920, 1080)
+}
+
+pub(crate) fn scale_to_abs(x: i32, y: i32, screen: (i32, i32)) -> (i32, i32) {
+    let sx = ((x.max(0) as i64 * ABS_MAX as i64 + screen.0.max(1) as i64 / 2) / screen.0.max(1) as i64)
+        .clamp(0, ABS_MAX as i64) as i32;
+    let sy = ((y.max(0) as i64 * ABS_MAX as i64 + screen.1.max(1) as i64 / 2) / screen.1.max(1) as i64)
+        .clamp(0, ABS_MAX as i64) as i32;
+    (sx, sy)
+}
+
+pub(crate) fn scale_from_abs(x: i32, y: i32, screen: (i32, i32)) -> (i32, i32) {
+    let px = ((x.max(0) as i64 * screen.0.max(1) as i64 + ABS_MAX as i64 / 2) / ABS_MAX as i64)
+        .clamp(0, screen.0.max(1) as i64) as i32;
+    let py = ((y.max(0) as i64 * screen.1.max(1) as i64 + ABS_MAX as i64 / 2) / ABS_MAX as i64)
+        .clamp(0, screen.1.max(1) as i64) as i32;
+    (px, py)
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -85,10 +112,12 @@ struct InputEvent {
 
 pub struct UInputSink {
     file: std::fs::File,
+    screen: (i32, i32),
 }
 
 impl UInputSink {
     pub fn connect() -> Result<Self, EngineError> {
+        let screen = screen_size();
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -155,7 +184,7 @@ impl UInputSink {
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
-        Ok(Self { file })
+        Ok(Self { file, screen })
     }
 
     fn write_event(&mut self, type_: u16, code: u16, value: i32) -> Result<(), EngineError> {
@@ -375,14 +404,28 @@ impl InputSink for UInputSink {
                 self.syn()?;
             }
             InputAction::Move { x, y } => {
-                // Absolute move in virtual device coordinates (0..65535).
-                let x = x.clamp(0, 65535);
-                let y = y.clamp(0, 65535);
+                // Recorded x/y are screen pixels (Windows-compatible JSON); scale
+                // into the virtual device's 0..65535 absolute axis range.
+                let (x, y) = scale_to_abs(x, y, self.screen);
                 self.write_event(EV_ABS, ABS_X, x)?;
                 self.write_event(EV_ABS, ABS_Y, y)?;
                 self.syn()?;
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scales_pixel_coordinates_to_abs_and_back() {
+        let screen = (1920, 1080);
+        let (ax, ay) = scale_to_abs(960, 540, screen);
+        assert!((32767..=32768).contains(&ax) && (32767..=32768).contains(&ay));
+        assert_eq!(scale_from_abs(ax, ay, screen), (960, 540));
+        assert_eq!(scale_to_abs(-10, 99999, screen), (0, 65535));
     }
 }

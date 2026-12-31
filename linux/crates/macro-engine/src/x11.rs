@@ -41,6 +41,13 @@ pub fn pointer_position() -> Option<(i32, i32)> {
     Some((reply.root_x as i32, reply.root_y as i32))
 }
 
+/// Screen dimensions in pixels (including XWayland under Wayland sessions).
+pub fn screen_size() -> Option<(i32, i32)> {
+    let (conn, screen_num) = x11rb::connect(None).ok()?;
+    let screen = conn.setup().roots.get(screen_num)?;
+    Some((screen.width_in_pixels as i32, screen.height_in_pixels as i32))
+}
+
 impl<C: Connection> X11Sink<C> {
     pub fn from_connection(conn: C, screen_num: usize) -> Result<Self, EngineError> {
         let root = conn

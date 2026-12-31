@@ -5,6 +5,7 @@
 
 pub mod backend;
 pub mod config;
+pub mod lock;
 pub mod runtime;
 pub mod state;
 pub mod uinput;
