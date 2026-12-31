@@ -1567,6 +1567,8 @@ name = "macro-engine"
 version = "0.1.0"
 dependencies = [
  "macro-schema",
+ "serde",
+ "serde_json",
  "thiserror 2.0.27",
  "x11rb",
 ]

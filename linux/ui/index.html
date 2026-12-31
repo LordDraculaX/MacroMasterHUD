@@ -3,64 +3,223 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Macro Master HUD — Linux</title>
+  <title>Macro Master HUD v1.0</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="bar">
-    <div class="brand">
-      <span class="dot"></span>
-      <h1>MACRO MASTER HUD</h1>
-      <span class="tag">LINUX · RUST + TAURI</span>
+  <div class="titlebar">
+    <div class="title-left">
+      <span class="gear">⚙</span>
+      <div class="title-text">
+        <div class="title-name">Macro Master HUD v1.0</div>
+        <div class="title-sub">made by Lord_DraculaX · Linux companion (Rust + Tauri)</div>
+      </div>
+      <div id="readyBadge" class="ready-badge">● READY</div>
     </div>
-    <button id="themeBtn" class="ghost" type="button">LIGHT</button>
-  </header>
+    <div class="tabs">
+      <button id="macroTab" class="tab active" data-mode="macro">●  MACRO RECORDER</button>
+      <button id="clickTab" class="tab" data-mode="clicker">⚡  AUTO CLICKER</button>
+    </div>
+    <div class="title-actions">
+      <button id="resetBtn" class="btn">↺ RESET</button>
+      <button id="themeBtn" class="btn ghost">THEME:  ☀ Light  |  ☾ Dark</button>
+      <button id="minBtn" class="btn win">—</button>
+      <button id="closeBtn" class="btn win danger">×</button>
+    </div>
+  </div>
 
-  <main>
-    <section class="card">
-      <div class="section-title">01 · MACRO FILE</div>
-      <div class="row">
-        <button id="browseBtn" type="button">BROWSE…</button>
-        <input id="pathInput" type="text" placeholder="Path to a Windows-recorded .json macro" spellcheck="false" />
-        <button id="loadBtn" class="accent" type="button">VALIDATE FILE</button>
+  <main class="scroll">
+    <div id="macroView">
+      <div class="section-label">SECTION 1 · STATUS &amp; TIMER</div>
+      <div class="card row-card">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 54 54" aria-hidden="true">
+            <circle cx="27" cy="27" r="23" class="ring-track"></circle>
+            <path id="ringProgress" class="ring-progress" d=""></path>
+          </svg>
+        </div>
+        <div class="timer-block">
+          <div class="timer-line">
+            <span id="timerText" class="timer">00:00:00</span>
+            <span id="durationText" class="duration">  /  01:00:00</span>
+            <button id="timerResetBtn" class="btn small">↺ RESET</button>
+          </div>
+          <div id="macroStatus" class="status green">●  IDLE / READY</div>
+        </div>
+        <div class="duration-controls">
+          <button id="noLimitBtn" class="btn">No Limit</button>
+          <div class="hms-group">
+            <label class="hms"><span>H</span><input id="durH" class="hms-input" value="01" maxlength="3"></label>
+            <span class="colon">:</span>
+            <label class="hms"><span>M</span><input id="durM" class="hms-input" value="00" maxlength="2"></label>
+            <span class="colon">:</span>
+            <label class="hms"><span>S</span><input id="durS" class="hms-input" value="00" maxlength="2"></label>
+          </div>
+          <button id="setDurationBtn" class="btn">Set</button>
+        </div>
       </div>
-      <p class="hint">Reads the exact JSON written by <code>MacroMasterHUD.ps1</code> on Windows.</p>
-    </section>
 
-    <section class="card">
-      <div class="section-title">02 · INSPECTOR</div>
-      <div id="infoGrid" class="grid">
-        <div class="metric"><span>NAME</span><strong id="mName">—</strong></div>
-        <div class="metric"><span>DURATION</span><strong id="mDuration">—</strong></div>
-        <div class="metric"><span>EVENTS</span><strong id="mEvents">—</strong></div>
-        <div class="metric"><span>INPUTS</span><strong id="mInputs">—</strong></div>
+      <div class="section-label">SECTION 2 · CONTROL BUTTONS</div>
+      <div class="controls-grid">
+        <button id="recordBtn" class="control-btn record"><span class="big">●  RECORD</span><span class="sub" id="recordKeyLabel">F6</span></button>
+        <button id="playBtn" class="control-btn play"><span class="big">▶  PLAY / STOP</span><span class="sub" id="playKeyLabel">F8</span></button>
+        <button id="pauseBtn" class="control-btn pause"><span class="big">Ⅱ  PAUSE</span><span class="sub">F9</span></button>
+        <button id="forceBtn" class="control-btn force"><span class="big">■  FORCE STOP (ESC)</span><span class="sub">Esc</span></button>
       </div>
-      <div id="warnings" class="warnings"></div>
-    </section>
 
-    <section class="card">
-      <div class="section-title">03 · PLAYBACK</div>
-      <div class="row">
-        <button id="playBtn" class="accent" type="button">▶ PLAY</button>
-        <button id="stopBtn" type="button">■ STOP</button>
-        <span id="status" class="status">IDLE</span>
+      <div class="section-label">SECTION 3 · CONFIGURATION &amp; HOTKEYS</div>
+      <div class="two-col">
+        <div class="card">
+          <div class="subhead">SETTINGS &amp; CONFIGURATION</div>
+          <div class="row gap">
+            <label class="radio"><input type="radio" name="loop" id="loopInf" checked> Loop Infinite</label>
+            <label class="radio"><input type="radio" name="loop" id="loopCount"> Loop Count</label>
+            <input id="loopCountBox" class="text small-num" value="1" maxlength="5" title="Number of total playback passes">
+          </div>
+          <div class="row gap speed-row">
+            <span>Speed:</span>
+            <input id="speedSlider" type="range" min="0.2" max="3" step="0.1" value="1">
+            <span id="speedText">1.0x (Normal)</span>
+          </div>
+          <label class="check"><input type="checkbox" id="recordMouseMovement" checked> Record Mouse Movement</label>
+          <label class="check"><input type="checkbox" id="recordClicksScrolls" checked> Record Clicks &amp; Scrolls</label>
+          <label class="check"><input type="checkbox" id="recordKeyboard" checked> Record Keyboard</label>
+        </div>
+        <div class="card">
+          <div class="subhead">CUSTOM HOTKEYS</div>
+          <div class="hotkey-grid">
+            <label>Record Key:</label><input id="recordKey" class="text" value="F6">
+            <label>Playback Key:</label><input id="playbackKey" class="text" value="F8">
+            <label>Stop / Abort Key:</label><input id="abortKey" class="text" value="ESC">
+          </div>
+          <p class="muted small">Minimize to keep it running: Playback Key starts/stops playback; Stop / Abort Key stops it. Hotkeys are global on X11/XWayland.</p>
+        </div>
       </div>
-      <p class="hint">Playback sends input to the currently focused window on X11. Switch to your target before starting.</p>
-    </section>
 
-    <section class="card">
-      <div class="section-title">04 · JSON VALIDATOR</div>
-      <textarea id="jsonInput" spellcheck="false" placeholder='{"Name":"Demo","Duration":1,"Events":[{"At":0,"Kind":100,"Code":65,"Down":true}]}'></textarea>
-      <div class="row">
-        <button id="validateBtn" type="button">CHECK JSON</button>
-        <span id="jsonResult" class="status">—</span>
+      <div class="row spread section-row">
+        <div class="section-label tight">SAVED HISTORY / MACROS</div>
+        <button id="saveMacroBtn" class="btn blue">＋  Save Current</button>
       </div>
-    </section>
+      <div class="card list-card">
+        <div id="historyList" class="history-list">
+          <div id="historyEmpty" class="muted small">No saved macros yet. Use Save Current to add one.</div>
+        </div>
+      </div>
+
+      <div class="section-label">VIRTUAL KEYBOARD &amp; MOUSE INTERACTION</div>
+      <div class="muted small hint-line">Hardware input visualizer &amp; click-trigger overlay</div>
+      <div class="viz-grid">
+        <div class="card">
+          <div class="badge-row">
+            <span id="recordBadge" class="badge green-badge">RECORD: F6</span>
+            <span id="playbackBadge" class="badge green-badge">PLAY: F8</span>
+            <span id="abortBadge" class="badge red-badge">ESC · ABORT</span>
+          </div>
+          <div id="keyboardViz" class="keyboard-viz"></div>
+          <p class="muted small">Keys highlight while held; assigned shortcuts stay highlighted.</p>
+        </div>
+        <div class="card mouse-card">
+          <div class="mouse-visual" id="mouseVisual">
+            <div class="mouse-body">
+              <div class="mouse-top">
+                <div id="mouseLeft" class="mouse-half left">LEFT</div>
+                <div id="mouseRight" class="mouse-half right">RIGHT</div>
+              </div>
+              <div class="mouse-scroll-track"><div id="mouseWheel" class="mouse-wheel">≋</div></div>
+              <div class="mouse-bottom">SCROLL</div>
+            </div>
+            <div id="mouseSide4" class="mouse-side side4"></div>
+            <div id="mouseSide5" class="mouse-side side5"></div>
+          </div>
+          <div class="muted small center">SIDE BUTTONS · M4 / M5</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="clickView" class="hidden">
+      <div class="section-label">SECTION 1 · STATUS &amp; ACTION</div>
+      <div class="card row-card clicker-top">
+        <div class="clicker-status-block">
+          <div class="muted">AUTO CLICKER</div>
+          <div id="clickStatusBig" class="click-status">READY</div>
+          <div id="clickIdle" class="status green">●  IDLE / READY</div>
+        </div>
+        <button id="startClickBtn" class="control-btn play wide"><span class="big">▶  START</span><span class="sub" id="startKeyLabel">F6</span></button>
+        <button id="stopClickBtn" class="control-btn force wide"><span class="big">■  STOP</span><span class="sub" id="stopKeyLabel">ESC</span></button>
+        <div class="click-hints">
+          <div id="startHint">Press F6 to start clicking</div>
+          <div id="stopHint" class="muted">Press ESC to stop · move pointer to target after Start</div>
+        </div>
+      </div>
+
+      <div class="section-label">SECTION 2 · CLICK SPEED</div>
+      <div class="card">
+        <div class="row gap wrap">
+          <div>
+            <div class="subhead">CLICKS PER SECOND</div>
+            <div class="row gap"><input id="cpsBox" class="text small-num" value="10"><span>CPS</span></div>
+          </div>
+          <div class="row gap align-end">
+            <button id="cpsDown" class="btn">−</button>
+            <button id="cpsUp" class="btn">+</button>
+          </div>
+          <input id="cpsSlider" type="range" min="1" max="100" value="10" class="grow">
+          <label class="check"><input type="checkbox" id="turboCheck"> UNLIMITED / TURBO CPS</label>
+        </div>
+        <div id="intervalText" class="muted small">Interval: 100 ms</div>
+      </div>
+
+      <div class="section-label">SECTION 3 · DURATION TIMER</div>
+      <div class="card row gap wrap">
+        <label class="radio"><input type="radio" name="clickdur" id="unlimitedRadio" checked> UNLIMITED</label>
+        <span class="muted grow">Click until stopped</span>
+        <label class="radio"><input type="radio" name="clickdur" id="timerRadio"> SET TIMER</label>
+        <input id="clickH" class="text small-num" value="00">
+        <input id="clickM" class="text small-num" value="10">
+        <input id="clickS" class="text small-num" value="00">
+      </div>
+
+      <div class="section-label">SECTION 4 · CUSTOM HOTKEYS &amp; CLICK ORDER</div>
+      <div class="two-col">
+        <div class="card">
+          <div class="subhead">CUSTOM HOTKEYS</div>
+          <div class="hotkey-grid">
+            <label>Start Key</label><input id="startKeyBox" class="text" value="F6">
+            <label>Stop Key</label><input id="stopKeyBox" class="text" value="ESC">
+          </div>
+        </div>
+        <div class="card">
+          <div class="subhead">CLICK ORDER</div>
+          <div class="row gap">
+            <label class="radio"><input type="radio" name="order" id="simRadio" checked> Simultaneous</label>
+            <label class="radio"><input type="radio" name="order" id="seqRadio"> In Sequence (1 → 2 → 3)</label>
+          </div>
+          <p class="muted small">Targets toggle in this panel; switching them does not open another panel.</p>
+        </div>
+      </div>
+
+      <div class="section-label">SECTION 5 · MULTI-KEY / MOUSE SPAM</div>
+      <div id="selectedSummary" class="muted small">Selected: none</div>
+      <div class="spam-grid">
+        <div class="card"><div id="spamKeys" class="spam-keys"></div></div>
+        <div class="card">
+          <div class="subhead">MOUSE BUTTONS</div>
+          <div class="spam-mouse">
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="1">LEFT CLICK</button>
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="2">RIGHT CLICK</button>
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="3">MIDDLE CLICK</button>
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="6">SCROLL UP</button>
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="4">M4 SIDE BUTTON</button>
+            <button class="btn target-btn" data-target-type="mouse" data-target-value="5">M5 SIDE BUTTON</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 
-  <footer>
-    <span id="backend">DETECTING BACKEND…</span>
-    <span id="version">v0.1.0</span>
+  <footer class="footer">
+    <span id="backendText">DETECTING BACKEND…</span>
+    <span id="versionText">v0.1.0</span>
   </footer>
 
   <script src="app.js"></script>

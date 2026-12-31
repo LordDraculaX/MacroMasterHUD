@@ -1,56 +1,41 @@
 //! Tauri commands exposed to the web UI.
 
-use macro_engine::{replay, x11::X11Sink, PlaybackPlan};
-use macro_schema::{load_macro, parse_macro_json, validate, MacroFile};
-use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use tauri::command;
+use macro_engine::config;
+use macro_engine::hotkeys::InputMonitor;
+use macro_engine::runtime::Runtime;
+use macro_engine::state::{ClickOrder, LoopMode, Mode, Settings, Snapshot, Target};
+use macro_schema::{load_macro, parse_macro_json, validate};
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use tauri::{command, Manager, State};
 
-#[derive(Debug, Default)]
-pub struct PlaybackState {
-    cancel: Arc<AtomicBool>,
-    active: Arc<AtomicBool>,
-    status: Arc<Mutex<String>>,
+pub struct AppState {
+    pub runtime: Runtime,
+    monitor: Mutex<Option<InputMonitor>>,
 }
 
-impl PlaybackState {
-    fn set_status(&self, status: impl Into<String>) {
-        *self.status.lock().unwrap_or_else(|err| err.into_inner()) = status.into();
+impl AppState {
+    pub fn new() -> Self {
+        let runtime = Runtime::new();
+        let monitor = InputMonitor::start(runtime.clone()).ok();
+        Self {
+            runtime,
+            monitor: Mutex::new(monitor),
+        }
     }
 
-    fn get_status(&self) -> String {
-        self.status
-            .lock()
-            .unwrap_or_else(|err| err.into_inner())
-            .clone()
+    pub fn refresh_monitor(&self) {
+        if let Ok(guard) = self.monitor.lock() {
+            if let Some(monitor) = guard.as_ref() {
+                monitor.refresh();
+            }
+        }
     }
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MacroInfo {
-    pub name: String,
-    pub duration: i64,
-    pub event_count: usize,
-    pub input_count: usize,
-    pub last_event_at: i64,
-    pub has_end_marker: bool,
-    pub warnings: Vec<String>,
-}
-
-impl MacroInfo {
-    fn from_file(file: &MacroFile) -> Result<Self, String> {
-        let report = validate(file).map_err(|err| err.to_string())?;
-        Ok(Self {
-            name: file.name.clone(),
-            duration: file.duration,
-            event_count: report.event_count,
-            input_count: report.input_count,
-            last_event_at: report.last_event_at,
-            has_end_marker: report.has_end_marker,
-            warnings: report.warnings,
-        })
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -60,6 +45,7 @@ pub struct AppInfo {
     pub version: &'static str,
     pub session_type: String,
     pub backend: String,
+    pub config_dir: String,
 }
 
 #[command]
@@ -74,84 +60,209 @@ pub fn app_info() -> AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         session_type,
         backend,
+        config_dir: config::config_dir().to_string_lossy().into_owned(),
     }
 }
 
 #[command]
-pub fn validate_macro_text(text: String) -> Result<MacroInfo, String> {
-    let file = parse_macro_json(&text).map_err(|err| err.to_string())?;
-    MacroInfo::from_file(&file)
+pub fn snapshot(state: State<'_, AppState>) -> Snapshot {
+    state.runtime.snapshot()
 }
 
-#[command]
-pub fn load_macro_file(path: String) -> Result<MacroInfo, String> {
-    let file = load_macro(&path).map_err(|err| err.to_string())?;
-    MacroInfo::from_file(&file)
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPatch {
+    pub record_key: String,
+    pub playback_key: String,
+    pub abort_key: String,
+    pub start_key: String,
+    pub stop_key: String,
+    pub theme: String,
+    pub duration: i64,
+    pub loop_mode: String,
+    pub loop_count: usize,
+    pub speed: f64,
+    pub record_mouse_movement: bool,
+    pub record_clicks_scrolls: bool,
+    pub record_keyboard: bool,
+    pub cps: u32,
+    pub turbo: bool,
+    pub clicker_duration: i64,
+    pub click_order: String,
 }
 
-#[command]
-pub fn playback_status(state: tauri::State<'_, PlaybackState>) -> String {
-    state.get_status()
-}
-
-#[command]
-pub fn stop_playback(state: tauri::State<'_, PlaybackState>) {
-    state.cancel.store(true, Ordering::Relaxed);
-}
-
-#[command]
-pub fn start_playback(path: String, state: tauri::State<'_, PlaybackState>) -> Result<(), String> {
-    if state.active.swap(true, Ordering::AcqRel) {
-        return Err("Playback is already running".into());
+fn parse_loop_mode(value: &str) -> LoopMode {
+    match value {
+        "count" => LoopMode::Count,
+        "onePass" | "onepass" => LoopMode::OnePass,
+        _ => LoopMode::Infinite,
     }
-    state.cancel.store(false, Ordering::Release);
-    state.set_status("Loading macro...");
+}
 
-    let cancel = Arc::clone(&state.cancel);
-    let active = Arc::clone(&state.active);
-    let status = Arc::clone(&state.status);
+fn parse_click_order(value: &str) -> ClickOrder {
+    match value {
+        "inSequence" | "sequence" => ClickOrder::InSequence,
+        _ => ClickOrder::Simultaneous,
+    }
+}
 
-    tauri::async_runtime::spawn_blocking(move || {
-        let set_status = |msg: &str| {
-            *status.lock().unwrap_or_else(|err| err.into_inner()) = msg.to_owned();
-        };
-        let finish = || active.store(false, Ordering::Release);
+#[command]
+pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Result<Snapshot, String> {
+    let mut settings = state.runtime.snapshot().settings;
+    settings.record_key = patch.record_key;
+    settings.playback_key = patch.playback_key;
+    settings.abort_key = patch.abort_key;
+    settings.start_key = patch.start_key;
+    settings.stop_key = patch.stop_key;
+    settings.theme = patch.theme;
+    settings.duration = patch.duration.max(0);
+    settings.loop_mode = parse_loop_mode(&patch.loop_mode);
+    settings.loop_count = patch.loop_count.clamp(1, 99_999);
+    settings.speed = patch.speed.clamp(0.2, 3.0);
+    settings.record_mouse_movement = patch.record_mouse_movement;
+    settings.record_clicks_scrolls = patch.record_clicks_scrolls;
+    settings.record_keyboard = patch.record_keyboard;
+    settings.cps = patch.cps.clamp(1, 100);
+    settings.turbo = patch.turbo;
+    settings.clicker_duration = patch.clicker_duration.max(0);
+    settings.click_order = parse_click_order(&patch.click_order);
+    state.runtime.update_settings(settings).map_err(|e| e.to_string())?;
+    state.refresh_monitor();
+    Ok(state.runtime.snapshot())
+}
 
-        let file = match load_macro(&path) {
-            Ok(file) => file,
-            Err(err) => {
-                set_status(&format!("Load failed: {err}"));
-                finish();
-                return;
-            }
-        };
-        let plan = match PlaybackPlan::from_macro(&file) {
-            Ok(plan) => plan,
-            Err(err) => {
-                set_status(&format!("Invalid macro: {err}"));
-                finish();
-                return;
-            }
-        };
-        let mut sink = match X11Sink::connect() {
-            Ok(sink) => sink,
-            Err(err) => {
-                set_status(&format!("X11 backend unavailable: {err}"));
-                finish();
-                return;
-            }
-        };
+#[command]
+pub fn set_mode(state: State<'_, AppState>, mode: String) -> Result<Snapshot, String> {
+    let mode = match mode.as_str() {
+        "clicker" => Mode::Clicker,
+        _ => Mode::Macro,
+    };
+    state.runtime.set_mode(mode).map_err(|e| e.to_string())?;
+    state.refresh_monitor();
+    Ok(state.runtime.snapshot())
+}
 
-        set_status(&format!("Playing: {}", plan.name));
-        match replay(&plan, &mut sink, &cancel) {
-            Ok(()) => set_status("Playback finished"),
-            Err(macro_engine::EngineError::Cancelled) => set_status("Playback stopped"),
-            Err(err) => set_status(&format!("Playback error: {err}")),
-        }
-        finish();
+#[command]
+pub fn start_recording(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.start_recording().map_err(|e| e.to_string())?;
+    state.refresh_monitor();
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn stop_recording(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.stop_recording().map_err(|e| e.to_string())?;
+    state.refresh_monitor();
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn start_playback(state: State<'_, AppState>, path: Option<String>) -> Result<Snapshot, String> {
+    state.runtime.start_playback(path).map_err(|e| e.to_string())?;
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn toggle_pause(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.toggle_pause().map_err(|e| e.to_string())?;
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn stop_action(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.stop();
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn save_macro(state: State<'_, AppState>, name: String) -> Result<String, String> {
+    let path = state.runtime.save_current_macro(&name).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[command]
+pub fn list_history(state: State<'_, AppState>) -> Vec<macro_engine::state::HistoryEntry> {
+    state.runtime.refresh_history();
+    state.runtime.snapshot().history
+}
+
+#[command]
+pub fn rename_macro(state: State<'_, AppState>, path: String, name: String) -> Result<(), String> {
+    state.runtime.rename_macro(&path, &name).map_err(|e| e.to_string())
+}
+
+#[command]
+pub fn delete_macro(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    state.runtime.delete_macro(&path).map_err(|e| e.to_string())
+}
+
+#[command]
+pub fn toggle_target(state: State<'_, AppState>, target_type: String, value: u16) -> Result<Snapshot, String> {
+    let target = match target_type.as_str() {
+        "mouse" => Target::Mouse(value),
+        _ => Target::Key(value as u8),
+    };
+    state.runtime.toggle_target(target).map_err(|e| e.to_string())?;
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn start_clicker(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.start_clicker().map_err(|e| e.to_string())?;
+    Ok(state.runtime.snapshot())
+}
+
+#[command]
+pub fn reset_settings(state: State<'_, AppState>) -> Result<Snapshot, String> {
+    state.runtime.reset().map_err(|e| e.to_string())?;
+    state.refresh_monitor();
+    Ok(state.runtime.snapshot())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidationReportDto {
+    pub name: String,
+    pub event_count: usize,
+    pub input_count: usize,
+    pub last_event_at: i64,
+    pub has_end_marker: bool,
+    pub warnings: Vec<String>,
+}
+
+#[command]
+pub fn validate_macro_text(text: String) -> Result<ValidationReportDto, String> {
+    let file = parse_macro_json(&text).map_err(|e| e.to_string())?;
+    let report = validate(&file).map_err(|e| e.to_string())?;
+    Ok(ValidationReportDto {
+        name: file.name,
+        event_count: report.event_count,
+        input_count: report.input_count,
+        last_event_at: report.last_event_at,
+        has_end_marker: report.has_end_marker,
+        warnings: report.warnings,
+    })
+}
+
+#[command]
+pub fn load_macro_file(path: String) -> Result<macro_schema::MacroFile, String> {
+    load_macro(&path).map_err(|e| e.to_string())
+}
+
+#[command]
+pub fn pick_macro_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().add_filter("Macro JSON", &["json"]).pick_file(move |file| {
+        let _ = tx.send(file.map(|f| f.to_string()));
     });
+    rx.recv().map_err(|e| e.to_string())
+}
 
-    Ok(())
+#[command]
+pub fn quit_app(app: tauri::AppHandle, state: State<'_, AppState>) {
+    state.runtime.stop();
+    app.exit(0);
 }
 
 #[cfg(test)]
@@ -159,16 +270,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn macro_info_reports_windows_sample() {
-        let json = r#"{"Name":"Demo","Duration":2,"Events":[
-            {"At":0,"Kind":100,"Code":65,"Down":true},
-            {"At":100,"Kind":100,"Code":65,"Down":false},
-            {"At":2000,"Kind":8,"Code":0,"Down":true}
-        ]}"#;
-        let info = validate_macro_text(json.to_owned()).unwrap();
-        assert_eq!(info.name, "Demo");
-        assert_eq!(info.input_count, 2);
-        assert_eq!(info.event_count, 3);
-        assert!(info.has_end_marker);
+    fn parses_modes() {
+        assert_eq!(parse_loop_mode("count"), LoopMode::Count);
+        assert_eq!(parse_click_order("inSequence"), ClickOrder::InSequence);
     }
 }

@@ -205,7 +205,6 @@ impl<C: Connection> InputSink for X11Sink<C> {
                 x.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
                 y.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
             ),
-            InputAction::End => Ok(()),
         }
     }
 }

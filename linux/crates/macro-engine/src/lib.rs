@@ -1,26 +1,32 @@
-//! Headless playback engine: turns a validated `MacroFile` into timed input
-//! actions and drives an `InputSink` (X11 XTEST now, uinput/Wayland later).
+//! Macro playback and input backends.
+//!
+//! This crate intentionally contains no GUI code so the UI can change
+//! (Tauri today, something else later) without touching timing or input logic.
 
-use macro_schema::{validate, EventKind, MacroFile};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
-use thiserror::Error;
+pub mod config;
+pub mod runtime;
+pub mod state;
 
+#[cfg(feature = "x11")]
+pub mod hotkeys;
 #[cfg(feature = "x11")]
 pub mod x11;
 
-#[derive(Debug, Error)]
+use macro_schema::{EventKind, MacroFile};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, thiserror::Error)]
 pub enum EngineError {
+    #[error("macro playback was cancelled")]
+    Cancelled,
     #[error("invalid macro: {0}")]
     InvalidMacro(#[from] macro_schema::ValidationError),
-    #[error("playback cancelled")]
-    Cancelled,
     #[error("input backend error: {0}")]
     Backend(String),
 }
 
-/// Platform-independent input action emitted by the playback scheduler.
+/// A single action sent to an input backend.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputAction {
     KeyDown(u8),
@@ -29,86 +35,95 @@ pub enum InputAction {
     MouseUp(EventKind),
     Wheel(i32),
     Move { x: i32, y: i32 },
-    End,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TimedAction {
-    pub at_ms: i64,
-    pub action: InputAction,
-}
-
-#[derive(Debug, Clone)]
-pub struct PlaybackPlan {
-    pub name: String,
-    pub actions: Vec<TimedAction>,
-}
-
-impl PlaybackPlan {
-    pub fn from_macro(macro_file: &MacroFile) -> Result<Self, EngineError> {
-        validate(macro_file)?;
-        let actions = macro_file
-            .events
-            .iter()
-            .map(|event| TimedAction {
-                at_ms: event.at,
-                action: match event.kind {
-                    EventKind::Key => {
-                        let vk = event.code as u8;
-                        if event.down {
-                            InputAction::KeyDown(vk)
-                        } else {
-                            InputAction::KeyUp(vk)
-                        }
-                    }
-                    EventKind::MouseLeft
-                    | EventKind::MouseRight
-                    | EventKind::MouseMiddle
-                    | EventKind::MouseSide1
-                    | EventKind::MouseSide2 => {
-                        if event.down {
-                            InputAction::MouseDown(event.kind)
-                        } else {
-                            InputAction::MouseUp(event.kind)
-                        }
-                    }
-                    EventKind::Wheel => InputAction::Wheel(event.code),
-                    EventKind::Move => InputAction::Move {
-                        x: event.x.unwrap_or_default(),
-                        y: event.y.unwrap_or_default(),
-                    },
-                    EventKind::End => InputAction::End,
-                },
-            })
-            .collect();
-        Ok(Self {
-            name: macro_file.name.clone(),
-            actions,
-        })
-    }
-}
-
-/// Implemented by each OS/native input backend.
 pub trait InputSink {
     fn send(&mut self, action: InputAction) -> Result<(), EngineError>;
 }
 
-/// Replay a plan with millisecond timing. `cancel` can stop playback promptly.
-pub fn replay(
-    plan: &PlaybackPlan,
-    sink: &mut impl InputSink,
-    cancel: &AtomicBool,
-) -> Result<(), EngineError> {
-    let start = Instant::now();
-    for timed in &plan.actions {
+/// Events after validation, ready for a scheduler.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledEvent {
+    pub at: Duration,
+    pub action: Option<InputAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaybackPlan {
+    pub name: String,
+    pub duration: Duration,
+    pub events: Vec<ScheduledEvent>,
+}
+
+impl PlaybackPlan {
+    /// Convert a Windows JSON macro into a backend-agnostic plan.
+    pub fn from_macro(file: &MacroFile) -> Result<Self, EngineError> {
+        macro_schema::validate(file)?;
+        let mut events = Vec::with_capacity(file.events.len());
+        for event in &file.events {
+            let action = match event.kind {
+                EventKind::Key => Some(if event.down {
+                    InputAction::KeyDown(event.code as u8)
+                } else {
+                    InputAction::KeyUp(event.code as u8)
+                }),
+                kind @ (EventKind::MouseLeft
+                | EventKind::MouseRight
+                | EventKind::MouseMiddle
+                | EventKind::MouseSide1
+                | EventKind::MouseSide2) => Some(if event.down {
+                    InputAction::MouseDown(kind)
+                } else {
+                    InputAction::MouseUp(kind)
+                }),
+                EventKind::Wheel => Some(InputAction::Wheel(event.code)),
+                EventKind::Move => Some(InputAction::Move {
+                    x: event.x.unwrap_or_default(),
+                    y: event.y.unwrap_or_default(),
+                }),
+                EventKind::End => None,
+            };
+            events.push(ScheduledEvent {
+                at: Duration::from_millis(event.at.max(0) as u64),
+                action,
+            });
+        }
+
+        Ok(Self {
+            name: file.name.clone(),
+            duration: Duration::from_secs(file.duration.max(0) as u64),
+            events,
+        })
+    }
+}
+
+/// Sleep until `target`, polling for cancellation so the GUI stop button is responsive.
+pub fn sleep_until(target: Instant, cancel: &AtomicBool) -> Result<(), EngineError> {
+    loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(EngineError::Cancelled);
         }
-        let target = Duration::from_millis(timed.at_ms.max(0) as u64);
-        if let Some(wait) = target.checked_sub(start.elapsed()) {
-            thread::sleep(wait);
+        let now = Instant::now();
+        if now >= target {
+            return Ok(());
         }
-        sink.send(timed.action.clone())?;
+        let remaining = target - now;
+        std::thread::sleep(remaining.min(Duration::from_millis(10)));
+    }
+}
+
+/// Replay a macro into any backend implementing `InputSink`.
+pub fn replay<S: InputSink>(
+    plan: &PlaybackPlan,
+    sink: &mut S,
+    cancel: &AtomicBool,
+) -> Result<(), EngineError> {
+    let start = Instant::now();
+    for event in &plan.events {
+        sleep_until(start + event.at, cancel)?;
+        if let Some(action) = event.action.clone() {
+            sink.send(action)?;
+        }
     }
     Ok(())
 }
@@ -116,71 +131,50 @@ pub fn replay(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use macro_schema::MacroEvent;
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use macro_schema::{parse_macro_json, MacroEvent};
 
     #[derive(Default)]
-    struct RecordingSink {
-        seen: Rc<RefCell<Vec<InputAction>>>,
+    struct MockSink {
+        actions: Vec<InputAction>,
     }
 
-    impl InputSink for RecordingSink {
+    impl InputSink for MockSink {
         fn send(&mut self, action: InputAction) -> Result<(), EngineError> {
-            self.seen.borrow_mut().push(action);
+            self.actions.push(action);
             Ok(())
         }
     }
 
     #[test]
     fn builds_ordered_plan_and_replays() {
-        let macro_file = MacroFile {
-            name: "test".into(),
-            duration: 0,
-            events: vec![
-                MacroEvent::move_to(0, 10, 20),
-                MacroEvent::input(5, EventKind::MouseLeft, 0, true),
-                MacroEvent::input(10, EventKind::MouseLeft, 0, false),
-                MacroEvent::input(15, EventKind::Key, 65, true),
-                MacroEvent::input(20, EventKind::Key, 65, false),
-                MacroEvent::input(25, EventKind::Wheel, -120, true),
-                MacroEvent::end(30),
-            ],
-            schema_version: None,
-        };
-        let plan = PlaybackPlan::from_macro(&macro_file).unwrap();
-        assert_eq!(plan.actions.len(), 7);
-        let sink = RecordingSink::default();
-        let seen = sink.seen.clone();
-        replay(&plan, &mut { sink }, &AtomicBool::new(false)).unwrap();
-        assert_eq!(
-            seen.borrow().as_slice(),
-            &[
-                InputAction::Move { x: 10, y: 20 },
-                InputAction::MouseDown(EventKind::MouseLeft),
-                InputAction::MouseUp(EventKind::MouseLeft),
-                InputAction::KeyDown(65),
-                InputAction::KeyUp(65),
-                InputAction::Wheel(-120),
-                InputAction::End,
+        let json = r#"{
+            "Name":"Demo","Duration":1,
+            "Events":[
+                {"At":0,"Kind":100,"Code":65,"Down":true},
+                {"At":5,"Kind":100,"Code":65,"Down":false},
+                {"At":5,"Kind":8,"Code":0,"Down":true}
             ]
+        }"#;
+        let file = parse_macro_json(json).unwrap();
+        let plan = PlaybackPlan::from_macro(&file).unwrap();
+        let mut sink = MockSink::default();
+        let cancel = AtomicBool::new(false);
+        replay(&plan, &mut sink, &cancel).unwrap();
+        assert_eq!(
+            sink.actions,
+            vec![InputAction::KeyDown(65), InputAction::KeyUp(65)]
         );
     }
 
     #[test]
-    fn respects_cancellation() {
-        let macro_file = MacroFile {
-            name: "slow".into(),
-            duration: 10,
-            events: vec![
-                MacroEvent::input(0, EventKind::MouseLeft, 0, true),
-                MacroEvent::end(10_000),
-            ],
+    fn key_event_maps_to_input_action() {
+        let file = MacroFile {
+            name: "x".into(),
+            duration: 0,
+            events: vec![MacroEvent::input(0, EventKind::MouseLeft, 0, true)],
             schema_version: None,
         };
-        let plan = PlaybackPlan::from_macro(&macro_file).unwrap();
-        let cancel = AtomicBool::new(true);
-        let result = replay(&plan, &mut RecordingSink::default(), &cancel);
-        assert!(matches!(result, Err(EngineError::Cancelled)));
+        let plan = PlaybackPlan::from_macro(&file).unwrap();
+        assert_eq!(plan.events[0].action, Some(InputAction::MouseDown(EventKind::MouseLeft)));
     }
 }

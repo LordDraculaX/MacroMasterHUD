@@ -13,5 +13,7 @@ x11 = ["dep:x11rb"]
 
 [dependencies]
 macro-schema.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 x11rb = { workspace = true, optional = true }

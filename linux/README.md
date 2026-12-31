@@ -1,63 +1,92 @@
-# Macro Master HUD — Linux companion
+# Macro Master HUD — Linux companion (Rust + Tauri)
 
-A lightweight Linux-side companion for the Windows [Macro Master HUD](../README.md), written in Rust with a Tauri v2 GUI. It reads the exact macro JSON written by `MacroMasterHUD.ps1`, validates it against the same rules, and replays it through X11 XTEST.
+This folder is the Linux-side companion to the Windows PowerShell/WPF app in the repo root. It does **not** modify the Windows app.
 
-The Windows WPF app remains the primary client; this workspace does not modify it.
+It now matches the Windows feature model (same macro JSON contract, same mode/timer/hotkey concepts) with a Linux-native, low-overhead Rust implementation.
 
-## Layout
+## What it does
 
+- **Macro Recorder tab**
+  - Timer ring + `HH:MM:SS` elapsed / duration (or no limit)
+  - Record / Play-Stop / Pause / Force Stop
+  - Loop infinite / loop count, speed `0.2x..3.0x`
+  - Capture toggles: mouse movement, clicks/scrolls, keyboard
+  - Save current recording to `~/.config/MacroMasterHUD/Macros/` (Windows-compatible JSON)
+  - History list with Run / Rename / Delete
+  - Custom hotkeys (Record / Playback / Abort) + Pause (`F9`)
+  - Virtual keyboard + mouse visualizer (highlights active/held input)
+- **Auto Clicker tab**
+  - Start/Stop, CPS 1–100, Turbo (1 ms)
+  - Duration timer or unlimited
+  - Custom start/stop hotkeys
+  - Simultaneous or In-Sequence target order
+  - Multi-key + mouse targets (left/right/middle/scroll/M4/M5)
+- **Persistence**
+  - Settings saved to `~/.config/MacroMasterHUD/settings.json`
+  - Diagnostics appended to `~/.config/MacroMasterHUD/diagnostics.log`
+
+## Stack
+
+- **Rust** for the engine and state machine
+- **Tauri v2** for a native WebView window (no Electron, no bundled Chromium)
+- **Vanilla HTML/CSS/JS** for the UI (no Node bundler required)
+- **x11rb + XTEST** for playback/click injection on X11
+
+## Linux support / caveats
+
+- **X11 / XWayland:** supported for global hotkeys and input injection (this is the target for feature parity).
+- **Native Wayland:** global key grabs and synthetic input are restricted by design. On a Wayland session with XWayland (`DISPLAY` present) this can still work for X11/XWayland apps; native Wayland apps may require a future uinput/portal backend. The app reports the detected session/backend in the footer.
+- Recording/visualization uses X11 key grabs + pointer polling (no root needed). It is best-effort and intended for X11/XWayland sessions.
+
+## System dependencies (Arch)
+
+```bash
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg
 ```
-linux/
-  Cargo.toml                  # Tauri app + Rust workspace
-  src/commands.rs             # Tauri commands (validate, load, play, stop)
-  ui/                         # Vanilla HTML/CSS/JS frontend (no bundler, no npm dependencies)
-  crates/macro-schema/        # Macro JSON types + validator matching Import-MacroRecord
-  crates/macro-engine/        # Timed playback scheduler + X11 XTEST backend
-  tauri.conf.json
-```
 
-## Requirements (Linux)
+You also need Rust (`rustup`) and X11 libraries (normally present).
 
-- Rust toolchain (`rustc`, `cargo`) and `pkg-config`
-- WebKitGTK / Tauri v2 system libraries:
-  ```bash
-  sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
-                   librsvg2-dev libsoup-3.0-dev libssl-dev build-essential
-  ```
-  (`libayatana-appindicator3-dev` is only needed if the tray-icon feature is enabled later.)
-- For playback: an X11 display (`DISPLAY` set). On Wayland sessions, XWayland may work for XTEST input, but native Wayland synthetic input and global hotkeys are not supported yet.
-
-## Build and run
+## Run (dev)
 
 ```bash
 cd linux
-cargo test --workspace          # headless validation + scheduler tests
-cargo build --release           # release binary at linux/target/release/macro-hud
-./target/release/macro-hud      # launch the Tauri GUI
+cargo run
 ```
 
-## Macro format compatibility
+## Build
 
-Rust reads and writes the same PascalCase JSON as Windows:
+```bash
+cd linux
+cargo build --release
+# binary: target/release/macro-hud
+```
+
+## Tests
+
+```bash
+cd linux
+cargo test --workspace
+```
+
+## Macro JSON format (cross-platform)
+
+The Linux app reads/writes the same schema as Windows:
 
 ```json
 {
   "Name": "Demo",
-  "Duration": 3,
+  "Duration": 12,
   "Events": [
-    { "At": 0, "Kind": 7, "Code": 0, "Down": true, "X": 320, "Y": 240 },
-    { "At": 50, "Kind": 100, "Code": 65, "Down": true },
-    { "At": 2000, "Kind": 8, "Code": 0, "Down": true }
+    {"At": 0, "Kind": 100, "Code": 65, "Down": true},
+    {"At": 120, "Kind": 100, "Code": 65, "Down": false},
+    {"At": 1200, "Kind": 8, "Code": 0, "Down": true}
   ]
 }
 ```
 
-`Kind`: 1–5 mouse buttons, 6 wheel delta, 7 pointer move (`X`, `Y`), 8 end marker, 100 keyboard virtual key (`Code` 1–255). `At` is milliseconds. Optional `SchemaVersion` is ignored by Windows 1.0.
+Event kinds: `1..5` mouse buttons, `6` wheel, `7` move (`X`,`Y`), `8` end marker, `100` keyboard (`Code` = Windows VK).
 
-## Roadmap
+## Notes
 
-- [x] Shared macro schema + validator (Windows-compatible JSON)
-- [x] Tauri GUI with file browser, validator, and X11 playback
-- [ ] Global hotkeys (X11 passive grabs) and clicker mode
-- [ ] Macro recording on Linux + save/load library
-- [ ] uinput / Wayland backend and tray icon
+- The old `devUrl` localhost issue is fixed: debug builds load the static UI directly from `linux/ui/`.
+- No Windows files were changed.
