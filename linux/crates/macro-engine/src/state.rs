@@ -68,41 +68,41 @@ impl Target {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    #[serde(rename = "Record", alias = "record", default = "default_record_key")]
+    #[serde(rename = "recordKey", alias = "Record", alias = "record", default = "default_record_key")]
     pub record_key: String,
-    #[serde(rename = "Playback", alias = "playback", default = "default_playback_key")]
+    #[serde(rename = "playbackKey", alias = "Playback", alias = "playback", default = "default_playback_key")]
     pub playback_key: String,
-    #[serde(rename = "Abort", alias = "abort", default = "default_abort_key")]
+    #[serde(rename = "abortKey", alias = "Abort", alias = "abort", default = "default_abort_key")]
     pub abort_key: String,
-    #[serde(rename = "Start", alias = "start", default = "default_record_key")]
+    #[serde(rename = "startKey", alias = "Start", alias = "start", default = "default_record_key")]
     pub start_key: String,
-    #[serde(rename = "Stop", alias = "stop", default = "default_abort_key")]
+    #[serde(rename = "stopKey", alias = "Stop", alias = "stop", default = "default_abort_key")]
     pub stop_key: String,
-    #[serde(rename = "Theme", alias = "theme", default = "default_theme")]
+    #[serde(rename = "theme", alias = "Theme", default = "default_theme")]
     pub theme: String,
-    #[serde(rename = "Duration", alias = "duration", default = "default_duration")]
+    #[serde(rename = "duration", alias = "Duration", default = "default_duration")]
     pub duration: i64,
-    #[serde(rename = "LoopMode", alias = "loopMode", default)]
+    #[serde(rename = "loopMode", alias = "LoopMode", default)]
     pub loop_mode: LoopMode,
-    #[serde(rename = "LoopCount", alias = "loopCount", default = "default_loop_count")]
+    #[serde(rename = "loopCount", alias = "LoopCount", default = "default_loop_count")]
     pub loop_count: usize,
-    #[serde(rename = "Speed", alias = "speed", default = "default_speed")]
+    #[serde(rename = "speed", alias = "Speed", default = "default_speed")]
     pub speed: f64,
-    #[serde(rename = "RecordMouseMovement", alias = "recordMouseMovement", default = "default_true")]
+    #[serde(rename = "recordMouseMovement", alias = "RecordMouseMovement", default = "default_true")]
     pub record_mouse_movement: bool,
-    #[serde(rename = "RecordClicksScrolls", alias = "recordClicksScrolls", default = "default_true")]
+    #[serde(rename = "recordClicksScrolls", alias = "RecordClicksScrolls", default = "default_true")]
     pub record_clicks_scrolls: bool,
-    #[serde(rename = "RecordKeyboard", alias = "recordKeyboard", default = "default_true")]
+    #[serde(rename = "recordKeyboard", alias = "RecordKeyboard", default = "default_true")]
     pub record_keyboard: bool,
-    #[serde(rename = "Cps", alias = "cps", default = "default_cps")]
+    #[serde(rename = "cps", alias = "Cps", default = "default_cps")]
     pub cps: u32,
-    #[serde(rename = "Turbo", alias = "turbo", default)]
+    #[serde(rename = "turbo", alias = "Turbo", default)]
     pub turbo: bool,
-    #[serde(rename = "ClickerDuration", alias = "clickerDuration", default)]
+    #[serde(rename = "clickerDuration", alias = "ClickerDuration", default)]
     pub clicker_duration: i64,
-    #[serde(rename = "ClickOrder", alias = "clickOrder", default)]
+    #[serde(rename = "clickOrder", alias = "ClickOrder", default)]
     pub click_order: ClickOrder,
-    #[serde(rename = "Targets", alias = "targets", default)]
+    #[serde(rename = "targets", alias = "Targets", default)]
     pub targets: Vec<Target>,
 }
 

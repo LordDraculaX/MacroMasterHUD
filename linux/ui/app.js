@@ -139,10 +139,39 @@ async function pushSettings() {
   } catch (e) { showError(e); }
 }
 
+function pick(obj, ...keys) {
+  for (const k of keys) { if (obj && obj[k] !== undefined) return obj[k]; }
+  return undefined;
+}
+function normSettings(s) {
+  s = s || {};
+  return {
+    recordKey: pick(s,'recordKey','Record') ?? 'F6',
+    playbackKey: pick(s,'playbackKey','Playback') ?? 'F8',
+    abortKey: pick(s,'abortKey','Abort') ?? 'ESC',
+    startKey: pick(s,'startKey','Start') ?? 'F6',
+    stopKey: pick(s,'stopKey','Stop') ?? 'ESC',
+    theme: pick(s,'theme','Theme') ?? 'Dark',
+    duration: Number(pick(s,'duration','Duration') ?? 3600),
+    loopMode: pick(s,'loopMode','LoopMode') ?? 'infinite',
+    loopCount: Number(pick(s,'loopCount','LoopCount') ?? 1),
+    speed: Number(pick(s,'speed','Speed') ?? 1),
+    recordMouseMovement: pick(s,'recordMouseMovement','RecordMouseMovement') !== false,
+    recordClicksScrolls: pick(s,'recordClicksScrolls','RecordClicksScrolls') !== false,
+    recordKeyboard: pick(s,'recordKeyboard','RecordKeyboard') !== false,
+    cps: Number(pick(s,'cps','Cps') ?? 10),
+    turbo: !!pick(s,'turbo','Turbo'),
+    clickerDuration: Number(pick(s,'clickerDuration','ClickerDuration') ?? 0),
+    clickOrder: pick(s,'clickOrder','ClickOrder') ?? 'simultaneous',
+    targets: pick(s,'targets','Targets') ?? [],
+  };
+}
+
 function render() {
   const snap = state.snap;
   if (!snap) return;
-  const s = snap.settings;
+  try {
+  const s = normSettings(snap.settings);
   setTheme(s.theme);
 
   // mode tabs
@@ -181,16 +210,18 @@ function render() {
   setCheck('recordMouseMovement', s.recordMouseMovement);
   setCheck('recordClicksScrolls', s.recordClicksScrolls);
   setCheck('recordKeyboard', s.recordKeyboard);
-  $('loopInf').checked = s.loopMode === 'infinite';
-  $('loopCount').checked = s.loopMode === 'count';
+  const lm = String(s.loopMode).toLowerCase();
+  $('loopInf').checked = (lm === 'infinite' || lm === 'onepass');
+  $('loopCount').checked = lm === 'count';
   if ($('cpsBox') !== ae) $('cpsBox').value = String(s.cps);
   if ($('cpsSlider') !== ae) $('cpsSlider').value = String(s.cps);
   setCheck('turboCheck', s.turbo);
   $('intervalText').textContent = s.turbo ? 'Interval: 1 ms (turbo)' : `Interval: ${Math.max(1, Math.round(1000/Math.max(1,s.cps)))} ms`;
   $('unlimitedRadio').checked = !s.clickerDuration || s.clickerDuration <= 0;
   $('timerRadio').checked = s.clickerDuration > 0;
-  $('simRadio').checked = s.clickOrder !== 'inSequence';
-  $('seqRadio').checked = s.clickOrder === 'inSequence';
+  const co = String(s.clickOrder).toLowerCase();
+  $('simRadio').checked = co !== 'insequence';
+  $('seqRadio').checked = co === 'insequence';
 
   // duration display fields when not focused
   if (durSec > 0) {
@@ -245,6 +276,7 @@ function render() {
   $('selectedSummary').textContent = `Selected: ${labels.length ? labels.join(', ') : 'none'}`;
 
   renderHistory(snap.history || []);
+  } catch (e) { console.error('render failed', e, snap); }
 }
 
 function keyLabel(vk) {
@@ -304,7 +336,7 @@ async function refresh() {
   try {
     state.snap = await invoke('snapshot');
     render();
-  } catch (e) { console.error(e); }
+  } catch (e) { console.error('refresh failed', e); }
 }
 
 async function bind() {
