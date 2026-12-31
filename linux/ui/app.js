@@ -424,6 +424,16 @@ async function main() {
   } catch (e) {
     $('backendText').textContent = 'Backend info unavailable';
   }
+  try {
+    const diag = await invoke('backend_diagnostics');
+    const notice = $('setupNotice');
+    if (diag.hint) {
+      notice.textContent = `Setup: ${diag.hint} (evdev: ${diag.evdevDevices}, uinput: ${diag.uinputWritable ? 'ready' : 'blocked'}, X11: ${diag.x11Display ? 'yes' : 'no'})`;
+      notice.classList.remove('hidden');
+    } else {
+      notice.classList.add('hidden');
+    }
+  } catch (e) { console.error('diagnostics failed', e); }
 }
 
 document.addEventListener('DOMContentLoaded', main);

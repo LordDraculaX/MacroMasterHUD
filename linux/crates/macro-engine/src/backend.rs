@@ -58,9 +58,47 @@ pub fn backend_status() -> String {
     }
 }
 
-/// Human-readable capture permission status for diagnostics/UI.
-pub fn capture_status() -> String {
-    let readable = std::fs::read_dir("/dev/input")
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub uinput_writable: bool,
+    pub evdev_devices: usize,
+    pub x11_display: bool,
+    pub in_input_group: bool,
+    pub injection: String,
+    pub capture: String,
+    pub hint: String,
+}
+
+fn input_group_gid() -> Option<u32> {
+    let content = std::fs::read_to_string("/etc/group").ok()?;
+    content.lines().find_map(|line| {
+        let mut parts = line.split(':');
+        let name = parts.next()?;
+        if name == "input" {
+            parts.next()?.trim().parse().ok()
+        } else {
+            None
+        }
+    })
+}
+
+fn in_input_group() -> bool {
+    let Some(gid) = input_group_gid() else { return false; };
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    status.lines().find(|l| l.starts_with("Groups:")).map_or(false, |line| {
+        line.split_whitespace().skip(1).any(|g| g.parse::<u32>().ok() == Some(gid))
+    })
+}
+
+/// Capability snapshot for startup diagnostics and setup hints.
+pub fn capabilities() -> Capabilities {
+    let uinput_writable = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/uinput")
+        .is_ok();
+    let evdev_devices = std::fs::read_dir("/dev/input")
         .map(|entries| {
             entries
                 .flatten()
@@ -72,11 +110,35 @@ pub fn capture_status() -> String {
                 .count()
         })
         .unwrap_or(0);
-    if readable > 0 {
-        format!("evdev ({readable} readable /dev/input devices)")
-    } else if std::env::var_os("DISPLAY").is_some() {
-        "X11 capture fallback — add user to 'input' group for evdev".into()
+    let x11_display = std::env::var_os("DISPLAY").is_some();
+    let in_input_group = in_input_group();
+
+    let hint = if !uinput_writable || evdev_devices == 0 {
+        format!(
+            "For full Wayland support: sudo usermod -aG input $USER, then log out/in{}",
+            if in_input_group { " (group membership active; if not, check udev/logind uaccess)" } else { "" }
+        )
     } else {
-        "No capture backend — add user to 'input' group".into()
+        String::new()
+    };
+    Capabilities {
+        uinput_writable,
+        evdev_devices,
+        x11_display,
+        in_input_group,
+        injection: backend_status(),
+        capture: if evdev_devices > 0 {
+            format!("evdev ({evdev_devices} devices)")
+        } else if x11_display {
+            "X11 fallback".into()
+        } else {
+            "unavailable".into()
+        },
+        hint,
     }
+}
+
+/// Human-readable capture permission status for diagnostics/UI.
+pub fn capture_status() -> String {
+    capabilities().capture
 }

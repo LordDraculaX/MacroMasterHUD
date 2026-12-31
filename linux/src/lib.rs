@@ -13,6 +13,7 @@ pub fn build_app() -> Builder<Wry> {
         .manage(AppState::new())
         .invoke_handler(generate_handler![
             commands::app_info,
+            commands::backend_diagnostics,
             commands::snapshot,
             commands::update_settings,
             commands::set_mode,

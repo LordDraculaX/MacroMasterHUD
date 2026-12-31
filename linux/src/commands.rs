@@ -70,6 +70,11 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
 }
 
 #[command]
+pub fn backend_diagnostics() -> macro_engine::backend::Capabilities {
+    macro_engine::backend::capabilities()
+}
+
+#[command]
 pub fn snapshot(state: State<'_, AppState>) -> Snapshot {
     state.runtime.snapshot()
 }

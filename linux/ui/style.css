@@ -142,6 +142,8 @@ button { cursor: pointer; }
 .target-btn { width: 100%; text-align: left; }
 .target-btn.active { background: #1d5d9b; border-color: #329aff; color: #fff; }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px 16px; color: var(--muted); font-size: 11px; }
+.setup-notice { margin: 10px 18px 0; max-width: 1364px; padding: 9px 12px; border-radius: 6px; background: #4a2c15; border: 1px solid #d4882c; color: #ffe3b8; font-size: 12px; }
+.setup-notice code { background: rgba(0,0,0,.35); padding: 2px 5px; border-radius: 3px; }
 .hidden { display: none !important; }
 @media (max-width: 1100px) {
   .titlebar { grid-template-columns: 1fr; }
