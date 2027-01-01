@@ -5,13 +5,13 @@ Branches: `main` holds stable releases; `dev` integrates ongoing Windows and Lin
 ## Pre-release checklist
 
 1. `cd linux && cargo test --workspace --locked && cargo build --release --locked` passes.
-2. Windows app verified: `MacroMasterHUD.ps1` and `MacroMasterHUD.exe` launch, record/replay, auto clicker, hotkeys, save/load/rename/delete, themes.
+2. Windows app verified: `windows/MacroMasterHUD.ps1` and `windows/MacroMasterHUD.exe` launch, record/replay, auto clicker, hotkeys, save/load/rename/delete, themes.
 3. Cross-platform macro JSON verified: export on one platform, import and replay on the other.
 4. Docs and version strings updated (`linux/tauri.conf.json`, `Cargo.toml`, `README.md`, release notes) as needed.
-5. `SHA256SUMS.txt` regenerated if any root Windows file changed:
+5. `windows/SHA256SUMS.txt` regenerated if any file in `windows/` changed (run from inside `windows/`):
 
 ```powershell
-# From the repository root (Windows PowerShell)
+# From the windows/ directory (Windows PowerShell)
 $files = @(
   'MacroMasterHUD.exe', 'MacroMasterHUD.ps1', 'MacroMasterHUD.ico',
   'README.txt', 'AUDIT_REPORT.md', 'PS2EXE-LICENSE.txt',
@@ -24,9 +24,8 @@ $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $_).Hash
 
 ## Windows portable release
 
-1. Build `MacroMasterHUD.exe` from `MacroMasterHUD.ps1` with PS2EXE (keep `PS2EXE-LICENSE.txt` alongside it).
-2. Assemble the portable ZIP from the root runtime files:
-   `MacroMasterHUD.exe`, `MacroMasterHUD.ps1`, `MacroMasterHUD.ico`, `README.txt`, `README.md`, `LICENSE`, `PS2EXE-LICENSE.txt`, `SHA256SUMS.txt`, and the `Run Macro Master HUD*` launchers.
+1. Build `windows/MacroMasterHUD.exe` from `windows/MacroMasterHUD.ps1` with PS2EXE (keep `windows/PS2EXE-LICENSE.txt` alongside it).
+2. Assemble the portable ZIP from the contents of `windows/` (all launchers + `.exe`/`.ps1`/`.ico`/docs/licenses/`SHA256SUMS.txt`); optionally add root `README.md`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
 3. Generate `<zip>.sha256.txt` for the ZIP.
 4. Attach both files to a GitHub Release.
 

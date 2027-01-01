@@ -1,5 +1,7 @@
 # Folder structure
 
+The repository is split into two self-contained platform folders — `windows/` and `linux/` — plus shared documentation, assets, and CI under the root.
+
 ## Directory map
 
 ```text
@@ -8,11 +10,26 @@ MacroMasterHUD/
 │   ├── ISSUE_TEMPLATE/          Bug report and feature request templates
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/linux-ci.yml   Linux cargo test + build (main, dev, PRs)
+├── assets/                      Logos, banner, architecture & security SVGs
+│   ├── logo.svg                 Project mark
+│   ├── banner.svg               README header graphic
+│   ├── architecture.svg         Two implementations + shared JSON contract
+│   └── security.svg             Least-privilege / permissions diagram
 ├── docs/                        Cross-platform documentation
 │   ├── FOLDER_STRUCTURE.md      This file
 │   ├── WINDOWS.md               Windows usage, verification, elevation
 │   ├── ARCHITECTURE.md          Implementations and shared JSON contract
 │   └── RELEASING.md             Build, checksum, and release checklist
+├── windows/                     Self-contained Windows portable app
+│   ├── MacroMasterHUD.ps1       Windows application source (PowerShell/WPF)
+│   ├── MacroMasterHUD.exe       Portable x64 Windows executable
+│   ├── MacroMasterHUD.ico       Windows icon
+│   ├── Run Macro Master HUD.cmd                     Launch source version
+│   ├── Run Macro Master HUD as Administrator.cmd    Launch elevated
+│   ├── Run Macro Master HUD as Administrator.ps1    UAC helper
+│   ├── SHA256SUMS.txt           Hashes for all files in windows/
+│   ├── PS2EXE-LICENSE.txt       PS2EXE build-tool license (MLPL 1.1)
+│   └── README.txt, AUDIT_REPORT.md, RELEASE_GUIDE.md, RELEASE_NOTES_v1.0.0.md
 ├── linux/                       Linux Rust + Tauri companion
 │   ├── Cargo.toml / Cargo.lock  Workspace manifest and locked dependency graph
 │   ├── crates/
@@ -35,31 +52,25 @@ MacroMasterHUD/
 │   ├── build.rs                 Tauri build script
 │   ├── capabilities/            Tauri permissions
 │   └── README.md                Linux setup, backends, permissions
-├── MacroMasterHUD.ps1           Windows application source (PowerShell/WPF)
-├── MacroMasterHUD.exe           Portable x64 Windows executable
-├── MacroMasterHUD.ico           Windows icon
-├── Run Macro Master HUD.cmd                     Launch source version
-├── Run Macro Master HUD as Administrator.cmd    Launch elevated
-├── Run Macro Master HUD as Administrator.ps1    UAC helper
-├── SHA256SUMS.txt               Hashes for root Windows files
-├── PS2EXE-LICENSE.txt           PS2EXE build-tool license (MLPL 1.1)
-├── README.txt, AUDIT_REPORT.md, RELEASE_GUIDE.md, RELEASE_NOTES_v1.0.0.md
-│                                Original Windows docs
 ├── README.md                    Cross-platform project hub
 ├── LICENSE                      MIT license for project source
 ├── THIRD_PARTY_NOTICES.md       Third-party components and licenses
-├── CONTRIBUTING.md              Contribution workflow
+├── CONTRIBUTING.md              Contributor workflow and quality bar
 ├── SECURITY.md                  Security policy and permission guidance
 └── CODE_OF_CONDUCT.md           Community standards
 ```
 
-## Why Windows runtime files stay at the root
+## Why `windows/` is self-contained
 
-The Windows launchers resolve their targets relative to their own location:
+All Windows runtime files move together, preserving relative paths:
 
-- `Run Macro Master HUD.cmd` calls `powershell.exe -File "%~dp0MacroMasterHUD.ps1"`.
-- `Run Macro Master HUD as Administrator.ps1` looks for `MacroMasterHUD.exe` and `MacroMasterHUD.ps1` via `$PSScriptRoot`.
+- `windows/Run Macro Master HUD.cmd` calls `powershell.exe -File "%~dp0MacroMasterHUD.ps1"`.
+- `windows/Run Macro Master HUD as Administrator.ps1` resolves `MacroMasterHUD.exe` and `MacroMasterHUD.ps1` via `$PSScriptRoot`.
 
-Moving those files into `windows/` would break the launchers, the portable ZIP layout, and existing `SHA256SUMS.txt` verification paths. Keeping them at the root preserves Windows behavior byte-for-byte while new cross-platform organization lives in `docs/`, `.github/`, and `linux/`.
+Checksums in `windows/SHA256SUMS.txt` are relative to `windows/`, so verify from inside that folder:
 
-Root legacy Windows docs (`README.txt`, `AUDIT_REPORT.md`, `RELEASE_GUIDE.md`, `RELEASE_NOTES_v1.0.0.md`) also remain in place because `SHA256SUMS.txt` covers them. New documentation is placed under `docs/` and linked from the root `README.md`.
+```bash
+cd windows && sha256sum -c SHA256SUMS.txt
+```
+
+The Windows portable ZIP is assembled directly from the contents of `windows/` (plus root `README.md`, `LICENSE`, and `THIRD_PARTY_NOTICES.md` if desired), so no paths need rewriting. Legacy Windows docs stay beside the binaries they describe and remain covered by `SHA256SUMS.txt`.

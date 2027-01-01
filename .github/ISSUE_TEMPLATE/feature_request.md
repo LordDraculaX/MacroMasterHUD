@@ -16,7 +16,7 @@ Describe the behavior, UI, or hotkey you have in mind.
 
 ## Platform scope
 
-- [ ] Windows (`MacroMasterHUD.ps1` / `.exe`)
+- [ ] Windows (`windows/MacroMasterHUD.ps1` / `.exe`)
 - [ ] Linux (`linux/`)
 - [ ] Both (keep macro JSON / settings compatible)
 

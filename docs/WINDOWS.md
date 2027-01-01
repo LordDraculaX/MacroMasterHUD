@@ -1,6 +1,6 @@
 # Windows usage
 
-The Windows implementation is a portable PowerShell 5.1 + WPF desktop app. `MacroMasterHUD.ps1` is the readable source; `MacroMasterHUD.exe` is the portable x64 wrapper built with PS2EXE. Neither requires installation or administrator rights for normal use.
+The Windows implementation lives in [`windows/`](../windows/) as a portable PowerShell 5.1 + WPF desktop app. `MacroMasterHUD.ps1` is the readable source; `MacroMasterHUD.exe` is the portable x64 wrapper built with PS2EXE. Neither requires installation or administrator rights for normal use.
 
 ## Download and verify
 
@@ -25,17 +25,25 @@ Expand-Archive -LiteralPath $zipPath -DestinationPath $installPath -Force
 Start-Process (Join-Path $installPath 'MacroMasterHUD.exe')
 ```
 
-If you have the repository files, verify them from the directory containing `SHA256SUMS.txt`:
+If you have the repository files, verify them from inside `windows/` (where `SHA256SUMS.txt` lives):
 
 ```powershell
-Get-FileHash -Algorithm SHA256 (Get-Content SHA256SUMS.txt | ForEach-Object { ($_ -split '\s+')[1] })
+cd windows
+Get-Content SHA256SUMS.txt | ForEach-Object {
+  $hash, $file = $_ -split '\s+', 2
+  if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
+    throw "Checksum mismatch: $file"
+  }
+}
 ```
+
+Or on Linux: `cd windows && sha256sum -c SHA256SUMS.txt`.
 
 ## Launching
 
-- **Portable executable:** double-click `MacroMasterHUD.exe`.
-- **Readable source:** run `Run Macro Master HUD.cmd` (uses `%~dp0MacroMasterHUD.ps1`).
-- **Elevated target apps:** close the normal app first, then run `Run Macro Master HUD as Administrator.cmd` and approve the UAC prompt. Only use elevation when the target application requires it.
+- **Portable executable:** double-click `windows/MacroMasterHUD.exe`.
+- **Readable source:** run `windows/Run Macro Master HUD.cmd` (uses `%~dp0MacroMasterHUD.ps1`).
+- **Elevated target apps:** close the normal app first, then run `windows/Run Macro Master HUD as Administrator.cmd` and approve the UAC prompt. Only use elevation when the target application requires it.
 
 ## Features
 
@@ -49,6 +57,6 @@ Designed for Windows with Windows PowerShell 5.1 and WPF. Input goes to the curr
 
 ## Signing and checksums
 
-The release is unsigned because the build environment has no trusted code-signing certificate; Windows SmartScreen or antivirus software may show a warning. A matching SHA-256 hash confirms the file was not altered in transit; it is not a malware scan or publisher signature. Review [`SECURITY.md`](../SECURITY.md) and [`PS2EXE-LICENSE.txt`](../PS2EXE-LICENSE.txt).
+The release is unsigned because the build environment has no trusted code-signing certificate; Windows SmartScreen or antivirus software may show a warning. A matching SHA-256 hash confirms the file was not altered in transit; it is not a malware scan or publisher signature. Review [`SECURITY.md`](../SECURITY.md) and [`windows/PS2EXE-LICENSE.txt`](../windows/PS2EXE-LICENSE.txt).
 
-Legacy Windows notes remain at the repository root (`README.txt`, `AUDIT_REPORT.md`, `RELEASE_GUIDE.md`, `RELEASE_NOTES_v1.0.0.md`) so `SHA256SUMS.txt` stays valid.
+Legacy Windows notes remain in `windows/` (`README.txt`, `AUDIT_REPORT.md`, `RELEASE_GUIDE.md`, `RELEASE_NOTES_v1.0.0.md`) beside the files they describe and covered by `windows/SHA256SUMS.txt`. They are preserved verbatim from v1.0 (their path references predate the `windows/` folder); for the current layout and build steps use [`docs/RELEASING.md`](RELEASING.md) and [`docs/FOLDER_STRUCTURE.md`](FOLDER_STRUCTURE.md).

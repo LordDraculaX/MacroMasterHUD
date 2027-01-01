@@ -8,7 +8,7 @@ Closes #
 
 ## Checklist
 
-- [ ] Windows files (`MacroMasterHUD.ps1`, `.exe`, `.ico`, launchers, `SHA256SUMS.txt`) untouched or updated consistently.
+- [ ] Windows files in `windows/` (`MacroMasterHUD.ps1`, `.exe`, `.ico`, launchers, `SHA256SUMS.txt`) untouched or updated consistently.
 - [ ] Macro JSON and settings remain compatible with existing saved files.
 - [ ] Linux checks pass: `cd linux && cargo test --workspace --locked && cargo build --locked`.
 - [ ] Windows behavior verified manually if Windows code or UI changed.

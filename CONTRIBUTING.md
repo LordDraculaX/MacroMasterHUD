@@ -4,7 +4,7 @@ Thanks for helping improve Macro Master HUD. This project maintains two native i
 
 ## Ground rules
 
-- **Do not break the Windows app.** `MacroMasterHUD.ps1`, `MacroMasterHUD.exe`, `MacroMasterHUD.ico`, the `Run Macro Master HUD*` launchers, and `SHA256SUMS.txt` must remain valid and at the repository root unless a change explicitly updates all of them together.
+- **Do not break the Windows app.** `windows/MacroMasterHUD.ps1`, `windows/MacroMasterHUD.exe`, `windows/MacroMasterHUD.ico`, the `windows/Run Macro Master HUD*` launchers, and `windows/SHA256SUMS.txt` must stay together as a self-contained set; regenerate checksums when any of them changes.
 - **Keep the macro JSON contract compatible.** Event kinds `1..5` (mouse buttons), `6` (wheel), `7` (move), `8` (end), `100` (keyboard, Windows VK), and PascalCase fields (`Name`, `Duration`, `Events`, `At`, `Kind`, `Code`, `Down`, `X`, `Y`) are shared with Windows 1.0. Windows ignores unknown fields; Linux accepts both camelCase and legacy Windows setting keys.
 - **No elevated or covert behavior by default.** Global input capture/injection is an explicit user feature; never add persistence, anti-cheat evasion, credential capture, or silent privilege escalation.
 - **Keep Linux low-RAM.** Prefer Rust and vanilla HTML/CSS/JS; do not introduce Node.js bundlers or Electron.
@@ -30,8 +30,8 @@ For urgent documentation-only fixes, target `main` directly. Merge `dev` into `m
 ### Windows
 
 - Windows PowerShell 5.1 (ships with Windows), WPF/.NET Framework.
-- Run `Run Macro Master HUD.cmd` to launch the script directly, or open `MacroMasterHUD.ps1` in VS Code / PowerShell ISE.
-- If rebuilding `MacroMasterHUD.exe` with PS2EXE, regenerate `SHA256SUMS.txt` and keep `PS2EXE-LICENSE.txt` with the distribution.
+- Run `windows/Run Macro Master HUD.cmd` to launch the script directly, or open `windows/MacroMasterHUD.ps1` in VS Code / PowerShell ISE.
+- If rebuilding `windows/MacroMasterHUD.exe` with PS2EXE, regenerate `windows/SHA256SUMS.txt` and keep `windows/PS2EXE-LICENSE.txt` with the distribution.
 
 ### Linux
 

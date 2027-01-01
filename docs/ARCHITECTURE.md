@@ -27,13 +27,13 @@ Macros are plain JSON files with PascalCase fields:
 | `Down` | Press vs release |
 | `X`, `Y` | Screen-pixel pointer position for `Kind = 7` |
 
-`linux/crates/macro-schema` validates this contract (including the 1,000,000-event ceiling) and reads/writes the same layout as `Import-MacroRecord` / `Export-MacroRecord` in `MacroMasterHUD.ps1`. Windows ignores unknown fields; Linux also tolerates camelCase and legacy Windows-style setting keys.
+`linux/crates/macro-schema` validates this contract (including the 1,000,000-event ceiling) and reads/writes the same layout as `Import-MacroRecord` / `Export-MacroRecord` in `windows/MacroMasterHUD.ps1`. Windows ignores unknown fields; Linux also tolerates camelCase and legacy Windows-style setting keys.
 
-## Windows implementation
+## Windows implementation (`windows/`)
 
-- `MacroMasterHUD.ps1` — single-file PowerShell 5.1 + WPF application: UI XAML, state machine, Win32 `SendInput` / pointer APIs, global hotkey handling, settings and macro storage.
-- `MacroMasterHUD.exe` — portable x64 wrapper generated with PS2EXE (see `PS2EXE-LICENSE.txt`).
-- Launchers in the root resolve the script/executable via `%~dp0` / `$PSScriptRoot`.
+- `windows/MacroMasterHUD.ps1` — single-file PowerShell 5.1 + WPF application: UI XAML, state machine, Win32 `SendInput` / pointer APIs, global hotkey handling, settings and macro storage.
+- `windows/MacroMasterHUD.exe` — portable x64 wrapper generated with PS2EXE (see `windows/PS2EXE-LICENSE.txt`).
+- Launchers in `windows/` resolve the script/executable via `%~dp0` / `$PSScriptRoot`; `windows/SHA256SUMS.txt` is verified from that directory.
 
 ## Linux implementation (`linux/`)
 

@@ -4,9 +4,9 @@ Macro Master HUD's own source code is licensed under the [MIT License](LICENSE).
 
 ## Windows executable (PS2EXE)
 
-- `MacroMasterHUD.exe` is packaged from `MacroMasterHUD.ps1` using **PS2EXE**.
-- The PS2EXE runtime/stub is distributed under the **Microsoft Limited Public License (MLPL) version 1.1**, included verbatim in [`PS2EXE-LICENSE.txt`](PS2EXE-LICENSE.txt). That license restricts the licensed code to Microsoft Windows / .NET platforms.
-- The full readable application source is `MacroMasterHUD.ps1` (MIT), and the MLPL applies to the PS2EXE-provided wrapper/runtime.
+- `windows/MacroMasterHUD.exe` is packaged from `windows/MacroMasterHUD.ps1` using **PS2EXE**.
+- The PS2EXE runtime/stub is distributed under the **Microsoft Limited Public License (MLPL) version 1.1**, included verbatim in [`windows/PS2EXE-LICENSE.txt`](windows/PS2EXE-LICENSE.txt). That license restricts the licensed code to Microsoft Windows / .NET platforms.
+- The full readable application source is `windows/MacroMasterHUD.ps1` (MIT), and the MLPL applies to the PS2EXE-provided wrapper/runtime.
 
 ## Linux Rust / Tauri dependencies
 
@@ -28,4 +28,4 @@ cargo metadata --format-version 1 --locked | python3 -c \
 
 - PowerShell (Windows) and Rust/Cargo (Linux) are external toolchains and are not distributed with this repository.
 
-If you redistribute a modified build, retain all third-party license and attribution notices, including `PS2EXE-LICENSE.txt`.
+If you redistribute a modified build, retain all third-party license and attribution notices, including `windows/PS2EXE-LICENSE.txt`.

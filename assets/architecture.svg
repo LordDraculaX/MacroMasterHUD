@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="260" viewBox="0 0 1000 260" role="img" aria-label="Cross-platform architecture diagram">
+  <rect width="1000" height="260" rx="16" fill="#1b222c" stroke="#384453" stroke-width="2"/>
+  <text x="28" y="40" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="20" font-weight="700" fill="#f4f6f9">Two native apps, one shared macro format</text>
+
+  <rect x="28" y="66" width="270" height="152" rx="12" fill="#232c38" stroke="#4fc3f7" stroke-width="2"/>
+  <text x="48" y="98" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#8fd8fa">windows/</text>
+  <text x="48" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">PowerShell 5.1 + WPF</text>
+  <text x="48" y="150" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">MacroMasterHUD.ps1 / .exe</text>
+  <text x="48" y="180" font-family="monospace" font-size="12" fill="#9fb0c4">Win32 SendInput / hooks</text>
+
+  <rect x="365" y="66" width="270" height="152" rx="12" fill="#232c38" stroke="#f0a84b" stroke-width="2"/>
+  <text x="385" y="98" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#ffd29b">linux/</text>
+  <text x="385" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">Rust + Tauri v2</text>
+  <text x="385" y="150" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">macro-schema + macro-engine</text>
+  <text x="385" y="180" font-family="monospace" font-size="12" fill="#9fb0c4">evdev · uinput · X11 XTEST</text>
+
+  <rect x="702" y="66" width="270" height="152" rx="12" fill="#2a2b22" stroke="#7bd88f" stroke-width="2"/>
+  <text x="722" y="98" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#a9efba">Shared contract</text>
+  <text x="722" y="128" font-family="monospace" font-size="13" fill="#d6e0ec">{ Name, Duration, Events }</text>
+  <text x="722" y="152" font-family="monospace" font-size="12" fill="#9fb0c4">At · Kind · Code · Down · X · Y</text>
+  <text x="722" y="184" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">Export on one OS, play on the other</text>
+
+  <path d="M298 142 H365 M635 142 H702" stroke="#7bd88f" stroke-width="3" stroke-dasharray="6 5"/>
+  <path d="M358 136 L368 142 L358 148" fill="none" stroke="#7bd88f" stroke-width="3"/>
+  <path d="M695 136 L705 142 L695 148" fill="none" stroke="#7bd88f" stroke-width="3"/>
+</svg>

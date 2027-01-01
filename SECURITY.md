@@ -33,8 +33,8 @@ We will acknowledge reports within 7 days where possible, investigate, and coord
 ### Windows
 
 - The standard app does not require administrator rights.
-- `Run Macro Master HUD as Administrator.cmd` / `.ps1` explicitly requests UAC elevation only when automating elevated target apps. The `.exe` is unsigned; verify the SHA-256 checksum before running.
-- Do not run downloaded scripts or executables from untrusted sources. `MacroMasterHUD.ps1` is readable source and can be audited before execution.
+- `windows/Run Macro Master HUD as Administrator.cmd` / `.ps1` explicitly requests UAC elevation only when automating elevated target apps. The `.exe` is unsigned; verify the SHA-256 checksum before running.
+- Do not run downloaded scripts or executables from untrusted sources. `windows/MacroMasterHUD.ps1` is readable source and can be audited before execution.
 
 ### Linux
 
@@ -51,10 +51,10 @@ Windows release ZIPs are **unsigned** (the build environment has no trusted code
 Always verify downloads:
 
 - Compare the ZIP against its `.sha256.txt` sidecar from the same GitHub Release, or
-- Verify root files against `SHA256SUMS.txt` (run `sha256sum -c SHA256SUMS.txt` in the directory containing the files).
+- Verify repository Windows files against `windows/SHA256SUMS.txt` (run `cd windows && sha256sum -c SHA256SUMS.txt`).
 
 ## Dependency and supply-chain notes
 
 - Linux dependencies are pinned in `linux/Cargo.lock`; CI builds with `--locked`.
-- Windows `.exe` is produced with PS2EXE; see [`PS2EXE-LICENSE.txt`](PS2EXE-LICENSE.txt) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Windows `.exe` is produced with PS2EXE; see [`windows/PS2EXE-LICENSE.txt`](windows/PS2EXE-LICENSE.txt) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - Report suspected dependency or build-supply-chain issues through the same private channel.
