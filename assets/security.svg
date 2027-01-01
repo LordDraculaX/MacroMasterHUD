@@ -9,27 +9,29 @@
   <text x="28" y="42" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="700" fill="#f4f6f9">Least privilege by default</text>
   <text x="28" y="68" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#9fb0c4">No root daemon · no network · optional input access · emergency release of held keys</text>
 
-  <rect x="28" y="94" width="290" height="196" rx="12" fill="#232c38" stroke="#4fc3f7" stroke-width="2"/>
+  <rect x="28" y="94" width="302" height="196" rx="12" fill="#232c38" stroke="#4fc3f7" stroke-width="2"/>
   <text x="48" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#8fd8fa">Windows (Win32 / WPF)</text>
-  <text x="48" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Standard use needs no admin</text>
-  <text x="48" y="184" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• UAC elevation only on demand</text>
-  <text x="48" y="210" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Readable PowerShell source</text>
-  <text x="48" y="236" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Verify SHA-256 checksums</text>
-  <text x="48" y="266" font-family="monospace" font-size="12" fill="#f0a84b">unsigned release · SmartScreen may warn</text>
+  <text x="48" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Standard use needs no admin</text>
+  <text x="48" y="182" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• UAC elevation only on demand</text>
+  <text x="48" y="206" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Readable PowerShell source</text>
+  <text x="48" y="230" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Verify SHA-256 checksums</text>
+  <text x="48" y="260" font-family="monospace" font-size="11" fill="#f0a84b">unsigned release · SmartScreen</text>
+  <text x="48" y="277" font-family="monospace" font-size="11" fill="#f0a84b">may warn; review SECURITY.md</text>
 
-  <rect x="355" y="94" width="290" height="196" rx="12" fill="#232c38" stroke="#f0a84b" stroke-width="2"/>
-  <text x="375" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#ffd29b">Linux (Wayland / X11)</text>
-  <text x="375" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• No root; uaccess / X11 fallback</text>
-  <text x="375" y="184" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Optional `input` group for evdev</text>
-  <text x="375" y="210" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Local config in ~/.config</text>
-  <text x="375" y="236" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Hotkeys can be disabled</text>
-  <text x="375" y="266" font-family="monospace" font-size="12" fill="#7bd88f">single-instance flock · abort key stays active</text>
+  <rect x="349" y="94" width="302" height="196" rx="12" fill="#232c38" stroke="#f0a84b" stroke-width="2"/>
+  <text x="369" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#ffd29b">Linux (Wayland / X11)</text>
+  <text x="369" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• No root: uaccess / X11</text>
+  <text x="369" y="182" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Optional input group for evdev</text>
+  <text x="369" y="206" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Local config in ~/.config</text>
+  <text x="369" y="230" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Global hotkeys can be disabled</text>
+  <text x="369" y="260" font-family="monospace" font-size="11" fill="#7bd88f">single-instance flock</text>
+  <text x="369" y="277" font-family="monospace" font-size="11" fill="#7bd88f">abort key always active</text>
 
-  <rect x="682" y="94" width="290" height="196" rx="12" fill="#232c38" stroke="#7bd88f" stroke-width="2"/>
-  <text x="702" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#a9efba">Safety boundaries</text>
-  <text x="702" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Focused desktop target only</text>
-  <text x="702" y="184" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• No anti-cheat / DRM bypass</text>
-  <text x="702" y="210" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• No credential capture</text>
-  <text x="702" y="236" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" fill="#d6e0ec">• Private vulnerability reporting</text>
-  <text x="702" y="266" font-family="monospace" font-size="12" fill="#8fd8fa">see SECURITY.md</text>
+  <rect x="670" y="94" width="302" height="196" rx="12" fill="#232c38" stroke="#7bd88f" stroke-width="2"/>
+  <text x="690" y="126" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#a9efba">Safety boundaries</text>
+  <text x="690" y="158" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Focused desktop target only</text>
+  <text x="690" y="182" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• No anti-cheat / DRM bypass</text>
+  <text x="690" y="206" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• No credential capture</text>
+  <text x="690" y="230" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" fill="#d6e0ec">• Private vulnerability reports</text>
+  <text x="690" y="260" font-family="monospace" font-size="11" fill="#8fd8fa">see SECURITY.md</text>
 </svg>
