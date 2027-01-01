@@ -30,7 +30,8 @@ It now matches the Windows feature model (same macro JSON contract, same mode/ti
 - **Rust** for the engine and state machine
 - **Tauri v2** for a native WebView window (no Electron, no bundled Chromium)
 - **Vanilla HTML/CSS/JS** for the UI (no Node bundler required)
-- **x11rb + XTEST** for playback/click injection on X11
+- **evdev + uinput** for global capture and injection on Wayland/X11, with **x11rb + XTEST** and X11 grabs as fallbacks
+- **`libc::poll`** and **`flock`** for low-overhead device polling and single-instance safety
 
 ## Linux support / caveats
 
@@ -97,3 +98,10 @@ Event kinds: `1..5` mouse buttons, `6` wheel, `7` move (`X`,`Y`), `8` end marker
 
 - The old `devUrl` localhost issue is fixed: debug builds load the static UI directly from `linux/ui/`.
 - No Windows files were changed.
+
+## More documentation
+
+- [Root README](../README.md) — cross-platform overview and quick start
+- [Architecture](../docs/ARCHITECTURE.md) — shared macro JSON contract and backend design
+- [Security policy](../SECURITY.md) — permissions, threat model, vulnerability reporting
+- [Contributing](../CONTRIBUTING.md) — workflow and quality bar

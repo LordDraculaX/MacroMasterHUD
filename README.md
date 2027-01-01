@@ -1,12 +1,28 @@
 ﻿# Macro Master HUD
 
-A portable Windows desktop utility for recording and replaying macros, plus an auto clicker with configurable hotkeys and multi-input targets.
+A lightweight, portable desktop utility for **recording and replaying macros** and for **auto clicking** with configurable global hotkeys and multi-input targets.
 
-[**Download for Windows (portable ZIP)**](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest/download/MacroMasterHUD-Portable-x64.zip) · [Latest release](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest) · [Source code](https://github.com/LordDraculaX/MacroMasterHUD)
+Two native implementations share one Windows-compatible macro JSON format:
 
-> The download link points to the portable Windows ZIP attached to the latest GitHub Release.
+| Platform | Implementation | Status |
+| --- | --- | --- |
+| **Windows** | PowerShell 5.1 + WPF (`MacroMasterHUD.ps1` / `MacroMasterHUD.exe`) | Original, stable |
+| **Linux** | Rust + Tauri v2, vanilla HTML/CSS/JS (`linux/`) | Companion, feature parity |
 
-## Download and run
+[**Download for Windows (portable ZIP)**](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest/download/MacroMasterHUD-Portable-x64.zip) · [Latest release](https://github.com/LordDraculaX/MacroMasterHUD/releases/latest) · [Linux build instructions](linux/README.md)
+
+> The Windows download link points to the portable ZIP attached to the latest GitHub Release.
+
+## Features
+
+- **Macro Recorder:** record keyboard keys, mouse buttons, wheel, and pointer movement; replay with loop count / infinite / one-pass, speed `0.2x..3.0x`, and pause/abort hotkeys.
+- **Macro library:** save, rename, delete, and replay recorded macros in Windows-compatible JSON.
+- **Auto Clicker:** click with multiple keyboard and mouse targets, simultaneously or in sequence; CPS 1–100, Turbo (1 ms), timer or unlimited duration.
+- **Global hotkeys:** configurable combos such as `CTRL+ALT+F6`; F9 pauses/resumes playback; abort/stop stays available as an emergency key.
+- **Live visualizer:** on-screen keyboard and mouse highlight active/held inputs; Dark and Light themes.
+- **Low memory footprint:** no Electron or bundled browser on Linux; native WebView via Tauri plus a Rust state machine.
+
+## Quick start
 
 ### Windows — download, verify, extract, and run
 
@@ -31,39 +47,70 @@ Expand-Archive -LiteralPath $zipPath -DestinationPath $installPath -Force
 Start-Process (Join-Path $installPath 'MacroMasterHUD.exe')
 ```
 
-You can also download the ZIP manually from the **Download for Windows** link, verify it against the `.sha256.txt` asset, extract it, and double-click `MacroMasterHUD.exe`. To automate an elevated target app, close the normal app and run `Run Macro Master HUD as Administrator.cmd`, then approve the Windows UAC prompt.
+You can also extract manually and double-click `MacroMasterHUD.exe`. To automate an elevated target app, close the normal app and run `Run Macro Master HUD as Administrator.cmd`, then approve the UAC prompt. Full Windows usage and compatibility notes: [`docs/WINDOWS.md`](docs/WINDOWS.md).
 
-### Linux and macOS
+### Linux (Arch / Ubuntu / Fedora)
 
-There is no Linux or macOS build. This app uses Windows WPF and Win32 desktop input APIs, so the Windows EXE and PowerShell script do not run as native Linux/macOS apps. Do not download the Windows build for those systems.
+Rust + Tauri v2 app; no Node.js or bundler required.
 
-## What it does
+```bash
+# Arch: system dependencies
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg
 
-- Record keyboard, mouse button, wheel, and pointer movement, then replay saved macros.
-- Save, rename, and replay multiple macro history entries.
-- Configure global hotkeys for the active Macro Recorder or Auto Clicker mode.
-- Click with multiple selected keyboard and mouse targets, simultaneously or in sequence.
-- Set click speed and duration; switch between Light and Dark themes.
+# Build and run from this repository
+cd linux
+cargo test --workspace
+cargo run            # or: cargo build --release
+```
 
-## Compatibility notes
+For full Wayland + X11 input capture and injection, grant `input` group access once and log out/in:
 
-Designed for Windows with Windows PowerShell 5.1 and WPF. Input goes to the currently focused desktop target; the app does not force focus or automate browser DOMs. Some elevated apps, exclusive/full-screen games, Raw Input software, secure desktop screens, and anti-cheat protected games may reject synthetic input. Universal compatibility cannot be guaranteed.
+```bash
+sudo usermod -aG input $USER
+```
 
-## Security and verification
+See [`linux/README.md`](linux/README.md) for the full setup, backends (`evdev` capture, `uinput` injection, X11 fallbacks), config paths, and security notes. macOS is not supported.
 
-The release is unsigned because the build environment did not have a trusted code-signing certificate. Windows SmartScreen or antivirus software may show a warning. The project does not disable or bypass security checks. The release includes readable PowerShell source and SHA-256 files so users can inspect the code and verify download integrity. A matching hash confirms the file was not changed in transit; it is not a malware scan or publisher signature.
+## Repository layout
 
-## Repository contents
+```text
+.
+├── MacroMasterHUD.ps1 / .exe / .ico   Windows app + launcher assets (kept at root)
+├── Run Macro Master HUD*.cmd/.ps1     Windows launchers (rely on files beside them)
+├── SHA256SUMS.txt                     Checksums for root Windows release files
+├── README.txt, AUDIT_REPORT.md,
+│   RELEASE_GUIDE.md, RELEASE_NOTES_*  Original Windows docs (kept for hash stability)
+├── linux/                             Linux Rust + Tauri companion workspace
+│   ├── crates/macro-schema/           Shared Windows-compatible macro JSON schema
+│   ├── crates/macro-engine/           Runtime, hotkeys, evdev/uinput/X11 backends
+│   ├── src/, ui/, icons/              Tauri shell and vanilla web UI
+│   └── README.md                      Linux-specific setup and caveats
+├── docs/                              Cross-platform guides and architecture docs
+├── .github/                           CI workflow, issue/PR templates
+├── LICENSE                            MIT license for project source
+├── THIRD_PARTY_NOTICES.md             Third-party components and licenses
+├── CONTRIBUTING.md                    Contributor workflow and quality bar
+├── SECURITY.md                        Security policy and permission guidance
+└── CODE_OF_CONDUCT.md                 Community standards
+```
 
-- `MacroMasterHUD.ps1` — readable application source.
-- `MacroMasterHUD.exe` — portable x64 Windows executable.
-- `MacroMasterHUD-Portable-x64.zip` — release archive (attach this file to a GitHub Release; it need not be committed to the source repository).
-- `MacroMasterHUD-Portable-x64.zip.sha256.txt` — archive checksum sidecar (attach this beside the ZIP in the same Release).
-- `SHA256SUMS.txt` — checksums for package files.
-- `PS2EXE-LICENSE.txt` — build-tool license.
-- `Run Macro Master HUD.cmd` — starts the source version.
-- `Run Macro Master HUD as Administrator.cmd` — optional elevated launch.
+Windows runtime files intentionally stay at the repository root: the `.cmd`/`.ps1` launchers resolve `MacroMasterHUD.exe` and `MacroMasterHUD.ps1` relative to their own directory, and `SHA256SUMS.txt` is verified against those root-relative paths. See [`docs/FOLDER_STRUCTURE.md`](docs/FOLDER_STRUCTURE.md).
+
+## Documentation
+
+- [`docs/WINDOWS.md`](docs/WINDOWS.md) — Windows usage, verification, elevation, compatibility
+- [`linux/README.md`](linux/README.md) — Linux setup, backends, permissions, macro JSON
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — both implementations and the shared JSON contract
+- [`docs/FOLDER_STRUCTURE.md`](docs/FOLDER_STRUCTURE.md) — directory map and why root files stay put
+- [`docs/RELEASING.md`](docs/RELEASING.md) — Windows and Linux release/checksum workflow
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+
+## Compatibility and security notes
+
+Input goes to the currently focused desktop target; the app does not force focus or automate browser DOMs. Some elevated apps, exclusive/full-screen games, Raw Input software, secure desktop screens, and anti-cheat protected games may reject synthetic input. Universal compatibility cannot be guaranteed, and this project is not intended to bypass anti-cheat or security controls.
+
+Windows releases are unsigned because the build environment has no trusted code-signing certificate; SmartScreen or antivirus may warn. Always verify SHA-256 checksums. The `input` group on Linux grants read access to hardware input devices — only enable it on a trusted personal machine. See [`SECURITY.md`](SECURITY.md) for details and vulnerability reporting.
 
 ## License
 
-Choose and add a license for your own source before publishing if you want others to have explicit reuse rights. `PS2EXE-LICENSE.txt` applies to the build tool, not automatically to this application.
+Project source is licensed under the [MIT License](LICENSE). The Windows executable is built with PS2EXE; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`PS2EXE-LICENSE.txt`](PS2EXE-LICENSE.txt) for the separate build-tool license.
